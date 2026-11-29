@@ -295,6 +295,102 @@ const PositionPatterns = () => (
 );
 
 // 3) 真實大盤最近幾根 K
+// 2c) 價格型態（反轉）：示意走勢線＋頸線（琥珀虛線），最後一段是確認的突破。座標是 0～100 的畫面座標（y 越小價格越高）
+type Pt = [number, number];
+const flipY = (pts: Pt[]): Pt[] => pts.map(([x, y]) => [x, 100 - y]);
+const TOPS: { name: string; path: Pt[]; neck: Pt[][]; note: string }[] = [
+  {
+    name: '雙頂（M 頭）',
+    path: [[0, 82], [24, 22], [44, 52], [64, 24], [92, 86]],
+    neck: [[[44, 52], [100, 52]]],
+    note: '兩個頭差不多高（相差 3% 內），中間的底是頸線。收盤跌破頸線才算確認；確認前收盤站上較高的頭就失效。',
+  },
+  {
+    name: '頭肩頂',
+    path: [[0, 84], [16, 42], [30, 60], [48, 16], [66, 58], [80, 44], [98, 88]],
+    neck: [[[30, 60], [100, 57]]],
+    note: '中間的頭最高（比兩肩高 2% 以上），兩肩差不多高；兩個底連成頸線，可以斜。收盤跌破頸線才算確認。',
+  },
+  {
+    name: '上升楔形',
+    path: [[0, 84], [18, 46], [32, 66], [52, 34], [66, 52], [80, 28], [98, 76]],
+    neck: [
+      [[18, 46], [90, 25]],
+      [[32, 66], [90, 38]],
+    ],
+    note: '頭和底都越墊越高，但底墊高得比較快、越收越窄，代表漲勢變弱。收盤跌破下緣才算確認。',
+  },
+];
+const BOTTOM_NAMES = ['雙底（W 底）', '頭肩底', '下降楔形'];
+const BOTTOM_NOTES = [
+  '雙頂的鏡像：兩個底差不多低，中間的頭是頸線。收盤突破頸線才算確認；確認前收盤跌破較低的底就失效。',
+  '頭肩頂的鏡像：中間的底最低、兩肩差不多低。收盤突破頸線才算確認。',
+  '頭和底都越來越低，但頭降得比較快、越收越窄，代表跌勢變弱。收盤突破上緣才算確認。',
+];
+const REVERSALS = [
+  ...TOPS.map((t) => ({ ...t, bear: true })),
+  ...TOPS.map((t, i) => ({
+    name: BOTTOM_NAMES[i],
+    path: flipY(t.path),
+    neck: t.neck.map((seg) => flipY(seg)),
+    note: BOTTOM_NOTES[i],
+    bear: false,
+  })),
+];
+const ReversalCard = ({ p }) => {
+  const col = p.bear ? DOWN : UP;
+  const pts = p.path.map(([x, y]) => `${x},${y}`).join(' ');
+  const last = p.path.slice(-2).map(([x, y]) => `${x},${y}`).join(' ');
+  return (
+    <div className="rounded-xl border border-slate-800 bg-slate-950/60 p-2">
+      <svg viewBox="-4 -4 108 108" className="w-full h-28" role="img" aria-label={p.name}>
+        <title>{p.name}</title>
+        {p.neck.map((seg) => (
+          <line
+            key={`${seg[0][0]}-${seg[0][1]}`}
+            x1={seg[0][0]}
+            y1={seg[0][1]}
+            x2={seg[1][0]}
+            y2={seg[1][1]}
+            stroke="var(--ch-amber2)"
+            strokeWidth="1.2"
+            strokeDasharray="4 3"
+          />
+        ))}
+        <polyline points={pts} fill="none" stroke="rgb(var(--slate-300))" strokeWidth="2" strokeLinejoin="round" />
+        <polyline points={last} fill="none" stroke={col} strokeWidth="2.6" strokeLinecap="round" />
+      </svg>
+      <div className="text-xs font-bold text-sky-300 mt-1">
+        {p.name}
+        <span
+          className="ml-1.5 text-[10px] font-normal px-1.5 py-0.5 rounded"
+          style={{ color: col, background: p.bear ? 'var(--down-bg)' : 'var(--up-bg)' }}
+        >
+          {p.bear ? '看空' : '看多'}
+        </span>
+      </div>
+      <div className="text-[11px] text-slate-400 leading-snug mt-1">{p.note}</div>
+    </div>
+  );
+};
+const ReversalPatterns = () => (
+  <div className="space-y-2">
+    <div className="text-xs text-slate-300">
+      <b className="text-white">型態只是線索，突破確認才算數。</b>
+      琥珀色虛線是頸線（楔形是上下兩條邊線），彩色那一段是確認的突破。技術分析的 K 線圖選「K 線收盤規則」時會自動畫出這些型態。
+    </div>
+    <div className="grid grid-cols-2 md:grid-cols-3 gap-3">
+      {REVERSALS.map((p) => (
+        <ReversalCard key={p.name} p={p} />
+      ))}
+    </div>
+    <p className="text-[11px] text-slate-500">
+      用 2019 年起 10 檔台美股實測，這些型態確認後往預期方向走的比例和隨便哪天差不多，看空型態在多頭期多半失準（數字見下方讀圖說明）。
+      型態要搭配趨勢、成交量與位置一起看，不是買賣訊號。
+    </p>
+  </div>
+);
+
 const MARKETS = [
   ['^TWII', '台灣加權指數'],
   ['^GSPC', 'S&P 500'],
@@ -494,6 +590,18 @@ const ChartHelp = () => (
         所以這套規則適合拿來看「現在是多頭、空頭還是盤整，頭和底在哪裡」，不能當成照做就會賺的進出場依據，不是投資建議。
       </li>
       <li>
+        <b className="text-white">反轉型態（虛線）</b>
+        ：同樣在「K 線收盤規則」下顯示。程式另外用前後各 5 根找比較大的頭底，認出雙頂／雙底（兩個頭或底相差 3% 內）、
+        頭肩頂／頭肩底（頭比兩肩高 2% 以上、兩肩相差 5% 內）、上升／下降楔形（連續 5 個頭底同向墊高或降低、越收越窄）。
+        虛線是頸線或楔形邊線，看空型態用跌色、看多型態用漲色；收盤突破才算確認，還沒突破的標「形成中」並畫得比較淡，
+        確認前收盤先越過另一端（例如雙頂站上較高的頭）就當作失效不再顯示。滑到型態名稱上可看判斷依據與等幅測量的理論目標。
+        這些數字也是本系統自訂的，型態辨識本來就很主觀。2019 年起 10 檔台美股實測（確認後隔日開盤進場）：
+        確認後 5／10／20 日往型態方向走的比例，雙頂 44.6%／52.1%／43.7%（74 次）、雙底 59.8%／63.2%／54.0%（87 次）、
+        頭肩頂 38.1%／38.1%／28.6%（21 次）、頭肩底 57.9%／47.4%／63.2%（19 次）、上升楔形 28.9%／22.2%／28.9%（45 次），
+        下降楔形只出現 7 次；隨便哪天上漲 55.4%／58.8%／62.4%。理論目標 20 日內只達成 16～51%。
+        整體沒有優勢，看空型態在這段多頭期多半失準，次數少的型態更不能下結論，不是投資建議。
+      </li>
+      <li>
         <b className="text-white">買賣訊號：20 日突破（▲ 紅色買／▼ 綠色賣）</b>
         ：選單切到「20 日突破」。規則固定：收盤突破近 20 日高點，且 MACD 金叉或紅柱放大＝買進標記；
         跌破近 20 日低點，且死叉或綠柱放大＝賣出標記。RSI 過熱（≥ 80）不標買進、極度超賣（≤ 20）不標賣出。
@@ -558,6 +666,10 @@ const CandleGuide = () => (
     <div>
       <div className="text-xs font-semibold text-slate-300 mb-2">位置決定意義：轉折型態</div>
       <PositionPatterns />
+    </div>
+    <div>
+      <div className="text-xs font-semibold text-slate-300 mb-2">價格型態：常見的反轉型態</div>
+      <ReversalPatterns />
     </div>
     <div>
       <div className="text-xs font-semibold text-slate-300 mb-2">大盤實例：最近幾根日 K</div>

@@ -30,7 +30,7 @@ const readSignalSet = () => {
 };
 const SIGNAL_SET_TIP = {
   kline:
-    'K 線收盤規則：頭頭高、底底高是多頭。底不破前低、收盤突破前一個頭＝多頭確認（多）；之後收盤跌破前一天低點＝出場（出）。空頭相反：收盤跌破前一個底＝空頭確認（空），收盤突破前一天高點＝回補（補）。高檔爆量的長上影線、長紅、長黑會標「!」提醒轉弱。只看收盤價，盤中跌破不算。歷史統計沒有明顯優勢（見說明頁），僅供參考，不是投資建議。',
+    'K 線收盤規則：頭頭高、底底高是多頭。底不破前低、收盤突破前一個頭＝多頭確認（多）；之後收盤跌破前一天低點＝出場（出）。空頭相反：收盤跌破前一個底＝空頭確認（空），收盤突破前一天高點＝回補（補）。高檔爆量的長上影線、長紅、長黑會標「!」提醒轉弱。虛線標出反轉型態（雙頂底、頭肩、楔形），收盤突破頸線或邊線才算確認。只看收盤價，盤中跌破不算。歷史統計沒有明顯優勢（見說明頁），僅供參考，不是投資建議。',
   breakout:
     '20 日突破：收盤突破近 20 日高點＋MACD 金叉或紅柱放大＝買；跌破近 20 日低點＋死叉或綠柱放大＝賣。歷史統計相對隨機進場優勢很小（見說明頁 K 線怎麼看），僅供參考，不是投資建議。',
 };
@@ -65,6 +65,51 @@ function SignalMark({ sg, cx, yLow, yHigh, r, top, bottom }: { sg: any; cx: numb
           {ch}
         </text>
       )}
+    </g>
+  );
+}
+
+// 反轉型態（後端 chart_patterns）：頸線／楔形邊線畫虛線，型態名稱標在線的結尾；看空用跌色、看多用漲色。
+// xOf(date) 回傳該日 K 棒中心的 x（不在資料裡回傳 null）；確認前（形成中）的線比較淡。滑到名稱上看判斷依據
+function PatternOverlay({ patterns, xOf, toY, top, bottom }: { patterns: any[]; xOf: (d: string) => number | null; toY: (p: number) => number; top: number; bottom: number }) {
+  return (
+    <g>
+      {(patterns || []).map((p) => {
+        const col = p.bias === 'bear' ? 'var(--down)' : 'var(--up)';
+        const forming = p.status !== 'confirmed';
+        const segs = (p.lines || [])
+          .map((ln) => ({ ln, x1: xOf(ln.from.date), x2: xOf(ln.to.date) }))
+          .filter((s) => s.x1 != null && s.x2 != null);
+        if (!segs.length) return null;
+        const main = segs[0];
+        const bear = p.bias === 'bear';
+        const ly = Math.min(Math.max(toY(main.ln.to.price) + (bear ? 12 : -5), top + 9), bottom - 3);
+        const short = String(p.name || '').replace(/（.*）/, '');
+        return (
+          // 起點可能被裁到畫面第一根而相同，所以 key 另外帶上結束日（確認那根或形成中）與頸線起點價
+          <g key={`${p.type}-${p.break?.date || 'forming'}-${main.ln.from.date}-${main.ln.from.price}`} opacity={forming ? 0.6 : 0.95}>
+            {segs.map((s) => (
+              <line
+                key={s.ln.role}
+                x1={s.x1}
+                y1={toY(s.ln.from.price)}
+                x2={s.x2}
+                y2={toY(s.ln.to.price)}
+                stroke={col}
+                strokeWidth="1.3"
+                strokeDasharray={s.ln.role === 'neckline' ? '5 3' : '2 3'}
+                pointerEvents="none"
+              />
+            ))}
+            <text x={main.x2} y={ly} textAnchor="end" fontSize="9.5" fontWeight="600" fill={col}>
+              {short}
+              {forming ? '（形成中）' : ''}
+              {p.confirmed === false ? '?' : ''}
+              <title>{`${p.reason}${p.confirmed === false ? '（盤中，收盤後可能改變）' : ''}。型態只是線索，歷史統計沒有明顯優勢，僅供參考。`}</title>
+            </text>
+          </g>
+        );
+      })}
     </g>
   );
 }
@@ -116,6 +161,7 @@ function CandlestickChart({
   const useKline = showSignals && signalSet === 'kline';
   const [showBB, setShowBB] = useState(readShowBB);
   const svgRef = useRef(null);
+  const clipId = `kc-${React.useId().replace(/:/g, '')}`;
   const drag = useRef(null);
   const pointers = useRef(new Map());
 
@@ -220,6 +266,8 @@ function CandlestickChart({
   const pivotByDate = new Map<string, any>();
   if (useKline) for (const pv of klineRules.pivots || []) pivotByDate.set(pv.date, pv);
   const bigVol = new Set<string>(useKline ? klineRules.big_volume || [] : []);
+  // 型態的線用全部 K 棒的位置換算 x（線的端點可能在目前畫面外，靠 clipPath 裁掉）
+  const dateIdx = new Map<string, number>(useKline ? allBars.map((b, i) => [b.date, i]) : []);
   // 盤中最後一根的大量用的是還沒收齊的累計量，收盤後才確定
   const bigVolPending = new Set<string>(useKline ? klineRules.big_volume_pending || [] : []);
   const shownError = useKline ? klineError : signalsError;
@@ -445,6 +493,9 @@ function CandlestickChart({
               <span className="text-amber-400">▽! 轉弱觀察</span>
               <span className="text-slate-300">頭・底（頭?／底?＝盤中暫定）</span>
               <span className="text-amber-300">● 大量（○＝盤中未收齊）</span>
+              <span className="text-slate-300" title="反轉型態：雙頂／雙底、頭肩頂／頭肩底、上升／下降楔形。虛線是頸線或楔形邊線，收盤突破才算確認；淡色＝形成中。滑到型態名稱上看判斷依據。">
+                ┄ 反轉型態
+              </span>
               {klineRules.trend_label && <span className="text-slate-200 font-sans">目前：{klineRules.trend_label}</span>}
             </>
           )}
@@ -788,6 +839,25 @@ function CandlestickChart({
             pointerEvents="none"
           />
         )}
+        {useKline && klineRules.patterns?.length > 0 && (
+          <>
+            <clipPath id={clipId}>
+              <rect x={padLeft} y={padTop} width={width - padLeft - padRight} height={priceH} />
+            </clipPath>
+            <g clipPath={`url(#${clipId})`}>
+              <PatternOverlay
+                patterns={klineRules.patterns}
+                xOf={(d) => {
+                  const gi = dateIdx.get(d);
+                  return gi == null ? null : padLeft + (gi - start) * stepX + stepX / 2;
+                }}
+                toY={toY}
+                top={padTop}
+                bottom={padTop + priceH}
+              />
+            </g>
+          </>
+        )}
       </svg>
 
       {/* 目前顯示範圍＋全部資料的位置條 */}
@@ -922,4 +992,4 @@ function EquityCurveChart({ curve, initialCapital }) {
   );
 }
 
-export { CandlestickChart, EquityCurveChart, SignalMark, signalColor, signalTitle };
+export { CandlestickChart, EquityCurveChart, PatternOverlay, SignalMark, signalColor, signalTitle };

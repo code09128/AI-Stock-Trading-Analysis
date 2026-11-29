@@ -1,7 +1,7 @@
 // 走勢卡：分時／5 日／日 K 三種模式。分時沿用原本的 IntradayChart（真實資料、休市提示、時區處理）；
 // 5 日與日 K 只在切過去時才抓，舊版後端（線上更新只更新畫面）沒有 5 日路由時顯示原因，不用假資料補。
 import { IntradayChart, useChartWidth } from '../live_widgets';
-import { SignalMark, signalColor, signalTitle } from '../charts';
+import { PatternOverlay, SignalMark, signalColor, signalTitle } from '../charts';
 import { cachedJson } from '../fetch_cache';
 import { Tip, fmt, marketSessionOpen } from '../ui';
 import { pollEvery } from '../desktop_bridge';
@@ -143,6 +143,7 @@ function DailyK({ data }: { data: any }) {
   const pivBy = new Map<string, any>((rules?.pivots || []).map((p: any) => [p.date, p]));
   const bigVol = new Set<string>(rules?.big_volume || []);
   const bigVolPending = new Set<string>(rules?.big_volume_pending || []); // 盤中未收齊的大量
+  const dateIdx = new Map<string, number>(bars.map((k: any, n: number) => [k.date, n]));
   const sg = sigBy.get(b.date);
   return (
     <div>
@@ -215,6 +216,18 @@ function DailyK({ data }: { data: any }) {
             </g>
           );
         })}
+        {rules?.patterns?.length > 0 && (
+          <PatternOverlay
+            patterns={rules.patterns}
+            xOf={(d) => {
+              const n = dateIdx.get(d);
+              return n == null ? null : n * w + w / 2;
+            }}
+            toY={y}
+            top={PT}
+            bottom={H - PB}
+          />
+        )}
         {hover != null && <line x1={i * w + w / 2} x2={i * w + w / 2} y1={PT} y2={VB} stroke="rgb(var(--ink) / .4)" />}
         <text x="2" y={H - 54} fontSize="10.5" fill="rgb(var(--slate-400))">
           {bars[0].date.slice(5)}
@@ -224,7 +237,7 @@ function DailyK({ data }: { data: any }) {
         </text>
       </svg>
       <div className="text-[11.5px] text-slate-400 mt-1.5">近 {bars.length} 日日 K 與成交量（{data.source}）。
-        {rules ? `目前：${rules.trend_label}。▲多頭確認／回補、▼出場／空頭確認、▽! 轉弱觀察、● 大量（頭?／底?、○ 是盤中暫定，收盤後才確定）；固定規則標記，歷史統計沒有明顯優勢，僅供參考。` : ''}
+        {rules ? `目前：${rules.trend_label}。▲多頭確認／回補、▼出場／空頭確認、▽! 轉弱觀察、● 大量、虛線＝反轉型態的頸線或楔形邊線（頭?／底?、○、淡色型態是盤中暫定或形成中，收盤後才確定）；固定規則標記，歷史統計沒有明顯優勢，僅供參考。` : ''}
         要看均線、20 日突破訊號與更長區間請到「技術分析」分頁。</div>
     </div>
   );

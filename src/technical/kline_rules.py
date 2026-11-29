@@ -22,6 +22,7 @@
 from typing import Any, Dict, List, Optional
 
 from src.market.bar import Bar
+from src.technical import chart_patterns
 
 PIVOT_SPAN = 3
 BIG_VOLUME_RATIO = 1.5
@@ -31,12 +32,12 @@ TREND_LABELS = {"bull": "多頭（頭頭高、底底高）", "bear": "空頭（�
 PROVISIONAL_NOTE = "（盤中，收盤後可能改變）"
 
 
-def _pivot_at(bars: List[Bar], j: int) -> Optional[str]:
-    """第 j 根是不是頭（'high'）或底（'low'）；前後不足 PIVOT_SPAN 根回傳 None。同價時取最早的那根。"""
-    if j < PIVOT_SPAN or j + PIVOT_SPAN >= len(bars):
+def _pivot_at(bars: List[Bar], j: int, span: int = PIVOT_SPAN) -> Optional[str]:
+    """第 j 根是不是頭（'high'）或底（'low'）；前後不足 span 根回傳 None。同價時取最早的那根。"""
+    if j < span or j + span >= len(bars):
         return None
-    before = bars[j - PIVOT_SPAN:j]
-    after = bars[j + 1:j + PIVOT_SPAN + 1]
+    before = bars[j - span:j]
+    after = bars[j + 1:j + span + 1]
     if all(bars[j].high > b.high for b in before) and all(bars[j].high >= b.high for b in after):
         return "high"
     if all(bars[j].low < b.low for b in before) and all(bars[j].low <= b.low for b in after):
@@ -96,12 +97,13 @@ def _weak_shape(bars: List[Bar], i: int) -> str:
 
 
 def compute(bars: List[Bar], last_provisional: bool = False) -> Dict[str, Any]:
-    """回傳 {signals, pivots, big_volume, trend, trend_label}；signals 每筆含 index, date, type, label, reason, confirmed。
+    """回傳 {signals, pivots, big_volume, trend, trend_label, patterns}；signals 每筆含 index, date, type, label, reason, confirmed。
 
     type：'buy'（多頭確認、回補）、'sell'（出場、空頭確認）、'warn'（轉弱觀察）。
     """
     n = len(bars)
     pivots: List[Dict[str, Any]] = []
+    wide_pivots: List[Dict[str, Any]] = []  # 型態用的頭底（前後各 chart_patterns.PATTERN_SPAN 根）
     signals: List[Dict[str, Any]] = []
     big_volume: List[str] = []
     pos: Optional[str] = None
@@ -118,6 +120,10 @@ def compute(bars: List[Bar], last_provisional: bool = False) -> Dict[str, Any]:
         kind = _pivot_at(bars, j) if j >= 0 else None
         if kind:
             _add_pivot(pivots, bars, j, kind, confirmed=not (last_provisional and i == n - 1))
+        jw = i - chart_patterns.PATTERN_SPAN
+        kind_w = _pivot_at(bars, jw, chart_patterns.PATTERN_SPAN) if jw >= 0 else None
+        if kind_w:
+            _add_pivot(wide_pivots, bars, jw, kind_w, confirmed=not (last_provisional and i == n - 1))
 
         b, prev = bars[i], bars[i - 1]
         big = is_big_volume(bars, i)
@@ -165,6 +171,7 @@ def compute(bars: List[Bar], last_provisional: bool = False) -> Dict[str, Any]:
         "trend_provisional": trend_provisional,
         "trend_label": TREND_LABELS[trend] + (PROVISIONAL_NOTE if trend_provisional else ""),
         "position": pos,
+        "patterns": chart_patterns.detect(bars, wide_pivots, last_provisional=last_provisional),
     }
 
 
@@ -176,8 +183,9 @@ def visible(bars: List[Bar], first_date: str, last_provisional: bool = False):
         res["signals"] = [{k: v for k, v in s.items() if k != "index"} for s in res["signals"] if keep(s["date"])]
         res["pivots"] = [{k: v for k, v in p.items() if k != "index"} for p in res["pivots"] if keep(p["date"])]
         res["big_volume"] = [d for d in res["big_volume"] if keep(d)]
+        res["patterns"] = chart_patterns.clip(res["patterns"], bars, first_date)
         return res, None
     except Exception as e:  # 輔助標記，不能拖垮主要分析
         return {"signals": [], "pivots": [], "big_volume": [], "big_volume_pending": [], "trend": "range",
-                "trend_provisional": False, "trend_label": "", "position": None}, \
+                "trend_provisional": False, "trend_label": "", "position": None, "patterns": []}, \
             f"K 線收盤規則計算失敗：{e}"

@@ -721,7 +721,7 @@
       // 「減少動態效果」時只畫一次靜止星點。限制：雲端版之後若開嚴格 CSP，這段內嵌腳本要改成外部檔或加 hash。
       (() => {
         const cv = document.querySelector('#splash .sp-stars');
-        const ctx = cv && cv.getContext && cv.getContext('2d');
+        const ctx = cv?.getContext?.('2d');
         if (!ctx) return;
         const still = matchMedia('(prefers-reduced-motion: reduce)').matches || document.documentElement.dataset.motion === 'reduce';
         const dpr = Math.min(window.devicePixelRatio || 1, 2);
