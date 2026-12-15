@@ -329,6 +329,29 @@ def remember_install(install_dir: Path) -> None:
         pass
 
 
+def source_project_of(install_dir: Path):
+    """安裝位置在原始碼專案的 dist\\ 裡時回傳專案根目錄：程式會改用專案的 data\\（同 src/server/config.py 的 _source_project_of）。"""
+    dist = install_dir.parent
+    if dist.name.lower() == "dist" and (dist.parent / "run.py").is_file() and (dist.parent / "src" / "server").is_dir():
+        return dist.parent
+    return None
+
+
+def confirm_project_dir(install_dir: Path) -> bool:
+    """裝在專案 dist\\ 裡時先問：否則使用者會以為持股與交易紀錄不見了。"""
+    project = source_project_of(install_dir)
+    if project is None:
+        return True
+    msg = (f"安裝位置在原始碼專案的 dist 資料夾裡：\n{install_dir}\n\n"
+           f"裝在這裡，程式會使用專案的資料：\n{project / 'data'}\n不會使用你上次安裝的持股與交易紀錄。\n\n"
+           "一般使用請按「否」，把安裝程式移到別的資料夾再執行。\n仍要安裝在這裡嗎？")
+    print("  [注意] " + msg)
+    try:
+        return ctypes.windll.user32.MessageBoxW(0, msg, "安裝位置提醒", 0x04 | 0x30 | 0x100) == 6  # 預設「否」
+    except Exception:
+        return True
+
+
 def choose_install_dir() -> Path:
     setup_dir = Path(sys.executable).resolve().parent if getattr(sys, "frozen", False) else Path.cwd()
     preferred = setup_dir / APP_NAME
@@ -351,6 +374,9 @@ def main():
     print("=" * 60)
 
     install_dir = choose_install_dir()
+    if not confirm_project_dir(install_dir):
+        print("已取消安裝，沒有變更任何程式檔案。")
+        return
     print(f"正在安裝至: {install_dir}")
 
     base_dir = Path(getattr(sys, "_MEIPASS", Path(__file__).resolve().parent))

@@ -19,6 +19,7 @@ import './panels/journal';
 import './panels/selftest';
 import './ui';
 import './activity_log';
+import './backup_file';
 import './markdown';
 import './ai_store';
 import './portfolio_store';

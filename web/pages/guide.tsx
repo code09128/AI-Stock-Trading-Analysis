@@ -619,7 +619,7 @@ function GuidePage({ onGo, onShowTour }) {
           ],
           [
             '我的資料存在哪裡？搬資料夾會不見嗎？',
-            '持股、交易紀錄、規則、自選股、AI 設定都存在程式資料夾的 data/userdata.json，金鑰存在 .env。搬移時連同 data 資料夾與 .env 一起搬就不會遺失；每天也會自動備份到 data/backups。Mac 打包版不放在程式裡，而是在「~/資源庫/Application Support/股票交易分析系統」，重新安裝或刪掉程式資料都還在。',
+            '持股、交易紀錄、規則、自選股、AI 設定都存在程式資料夾的 data/userdata.json，金鑰存在 .env。搬移時連同 data 資料夾與 .env 一起搬就不會遺失；每天也會自動備份到 data/backups。設定頁「下載備份」會包含程式存的所有資料與偏好設定（.env 金鑰除外），「從備份還原」可以選下載的備份檔、userdata.json 或 data/backups 裡的檔案。Mac 打包版不放在程式裡，而是在「~/資源庫/Application Support/股票交易分析系統」，重新安裝或刪掉程式資料都還在。',
           ],
           [
             '存股計畫的數字和 CMoney 不一樣？',

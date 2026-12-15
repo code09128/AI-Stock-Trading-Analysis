@@ -180,7 +180,8 @@ cd AI-Stock-Trading-Analysis
 |---|---|
 | 資料根目錄 | Windows 與原始碼版：程式資料夾；Mac 打包版：`~/Library/Application Support/股票交易分析系統/`。以下路徑都相對於這裡 |
 | 持股、交易紀錄、交易規則、自選股、提醒、AI 設定 | `data/userdata.json`（修改後 0.5 秒自動存檔；每天備份到 `data/backups/`，保留 14 天） |
-| 金鑰 | `.env` |
+| 金鑰 | `.env`（不在「下載備份」的備份檔內，換電腦要另外帶） |
+| 手動備份 | 設定 → 資料管理「下載備份」：包含程式存的所有資料與偏好設定；「從備份還原」也接受 `data/userdata.json` 與 `data/backups/` 的檔案 |
 | 操作紀錄 | `logs/`（每日一檔，保留 30 天）；桌面版的程式輸出與錯誤在 `logs/desktop.log` |
 | 證交所重大訊息存檔 | `data/announcements/`（每日一檔，保留 90 天） |
 | 桌面版視窗的瀏覽器資料（偏好設定、快取） | `data/webview/` |

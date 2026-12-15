@@ -188,9 +188,17 @@ const clearActivity = () => {
   flushLocal();
   window.dispatchEvent(new Event('activity-changed'));
 };
+// 從備份還原：記憶體裡的也要換掉，否則重新載入前會被現在的紀錄寫回去
+const restoreActivity = (raw: string) => {
+  const list = JSON.parse(raw);
+  if (!Array.isArray(list)) return;
+  memory = list.slice(-MAX);
+  dirty = true;
+  flushLocal();
+};
 
 logEvent('open', {
   userAgent: navigator.userAgent.slice(0, 120),
   screen: `${window.innerWidth}x${window.innerHeight}`,
 });
-export { logEvent, useActivityLog, clearActivity, LS_ACTIVITY };
+export { logEvent, useActivityLog, clearActivity, restoreActivity, LS_ACTIVITY };

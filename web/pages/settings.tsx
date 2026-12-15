@@ -2,7 +2,8 @@
 import { bus } from '../bus';
 import { afterSave, flushUserData, notifySaved, userDataStatus } from '../sync_store';
 import { Tip, localDate } from '../ui';
-import { LS_ACTIVITY, clearActivity } from '../activity_log';
+import { LS_ACTIVITY, clearActivity, restoreActivity } from '../activity_log';
+import { collectBackup, parseBackup } from '../backup_file';
 import { SCOPE_LABELS, saveAI, useAISettings } from '../ai_store';
 import { ActivityPanel, UsagePanel } from './settings_monitor';
 import { KeysPanel, UpdatePanel } from './settings_keys';
@@ -17,7 +18,7 @@ const { useState, useEffect } = React;
 // 以下元件在 settings_ai.tsx、settings_background.tsx（index.html 先載入）
 
 
-// 瀏覽器裡存的所有資料（第三欄：清除後要通知哪些畫面立即更新）
+// 設定頁逐項顯示與清除用的清單（第三欄：清除後要通知哪些畫面立即更新）；備份／還原不看這份清單，見 backup_file.tsx
 const DATA_KEYS = [
   ['tw_us_watchlist_v1', '自選股清單', null],
   ['tw_us_holdings_v1', '我的持股', 'portfolio-changed'],
@@ -38,7 +39,6 @@ const DATA_KEYS = [
   ['tw_us_bt_portfolio_v1', '策略回測：策略組合清單', null],
   ['tw_us_bt_custom_v1', '策略回測：自訂策略（條件積木）', null],
   ['tw_us_tour_done_v1', '新手導覽狀態（清除後會再次顯示導覽）', null],
-  // 下面這些原本沒有放進備份清單，備份／還原會漏掉（自動存檔是存全部 tw_us_*，所以平常不會發現）
   ['tw_us_cash_v1', '我的持股：帳戶現金', null],
   ['tw_us_invested_v1', '我的持股：投資金額', null],
   ['tw_us_div_received_v1', '我的持股：已領現金配息', null],
@@ -51,9 +51,10 @@ const DATA_KEYS = [
   ['tw_us_savings_plan_v1', '存股計畫：試算條件', null],
   ['tw_us_savings_portfolios_v1', '存股計畫：投資組合清單', null],
   ['tw_us_multichart_v1', '多圖走勢：版面', null],
-  // 這兩個不是 tw_us_ 開頭，不會自動存進資料檔，只有靠備份檔才帶得走
+  // ta_ 開頭的不會自動存進資料檔，只有靠備份檔才帶得走
   ['ta_show_signals_v1', '介面偏好：技術分析圖顯示買賣訊號', null],
   ['ta_show_bollinger_v1', '介面偏好：技術分析圖顯示布林通道', null],
+  ['ta_signal_set_v1', '介面偏好：技術分析圖的訊號規則', null],
   ['tw_us_chart_news_v2', '介面偏好：分時走勢圖標出新聞發布時間', null],
   ['tw_us_chain_fx_v1', '介面偏好：產業鏈地圖的銀河亮度與 3D 傾斜', null],
   ['tw_us_watch_cards_v2', '介面偏好：行情卡片的收合與隱藏', null],
@@ -346,34 +347,23 @@ function SettingsPage() {
           整個程式資料夾搬到別的位置或別台電腦，資料會跟著走；換瀏覽器、清除瀏覽紀錄也不會遺失。
           每天自動備份一份（保留 14 天）。清除要點兩次確認。
         </p>
+        <p className="text-xs text-slate-400">
+          備份檔包含這個程式存的所有資料與偏好設定；還原時，備份檔裡有的項目都會蓋掉目前的內容，備份檔裡沒有的維持不變。
+          也可以直接選資料夾裡的 userdata.json 或 backups 裡的每日備份。FinMind 等金鑰（.env 檔）與開機自動啟動不在備份檔內，換電腦要另外設定。
+        </p>
         <UserDataStatus />
         <div className="flex flex-wrap gap-2 text-xs">
           <button
             type="button"
             onClick={() => {
-              const data = {};
-              for (const [k] of DATA_KEYS) {
-                const v = localStorage.getItem(k);
-                if (v !== null) data[k] = v;
-              }
-              const blob = new Blob(
-                [
-                  JSON.stringify(
-                    { app: 'stock-dashboard', savedAt: new Date().toISOString(), data },
-                    null,
-                    2,
-                  ),
-                ],
-                {
-                  type: 'application/json',
-                },
-              );
+              const backup = collectBackup(localStorage);
+              const blob = new Blob([JSON.stringify(backup, null, 2)], { type: 'application/json' });
               const a = document.createElement('a');
               a.href = URL.createObjectURL(blob);
               a.download = `我的資料備份_${localDate()}.json`;
               a.click();
               setTimeout(() => URL.revokeObjectURL(a.href), 1000);
-              bus.toast?.(`✅ 已下載備份檔 ${a.download}（含 AI 金鑰，請妥善保存）`);
+              bus.toast?.(`✅ 已下載備份檔 ${a.download}，共 ${Object.keys(backup.data).length} 項（含 AI 金鑰，請妥善保存）`);
             }}
             className="px-3 py-1.5 rounded-lg bg-sky-700 hover:bg-sky-600 text-white cursor-pointer"
           >
@@ -390,21 +380,21 @@ function SettingsPage() {
                 e.target.value = '';
                 if (!f) return;
                 try {
-                  const j = JSON.parse(await f.text());
-                  const known = new Set(DATA_KEYS.map(([k]) => k));
-                  const entries = Object.entries(j.data || {}).filter(([k]) => known.has(k));
-                  if (!entries.length) throw new Error('檔案裡沒有可還原的資料');
-                  for (const [k, v] of entries)
-                    localStorage.setItem(k, typeof v === 'string' ? v : JSON.stringify(v));
+                  const { entries, savedAt } = parseBackup(await f.text());
+                  const from = savedAt ? `（${savedAt} 的備份）` : '';
+                  for (const [k, v] of entries) {
+                    if (k === LS_ACTIVITY) restoreActivity(v);
+                    else localStorage.setItem(k, v);
+                  }
                   setRestoreMsg(`正在把 ${entries.length} 項資料存進資料檔…`);
                   // 一定要等存進 data/userdata.json 再重新載入：否則載入時會讀回檔案裡的舊資料，還原就白做了
                   await flushUserData();
                   const r = await afterSave();
                   if (!r.ok)
                     throw new Error(`資料檔寫入失敗（${r.error}），沒有重新載入，請稍後再試`);
-                  setRestoreMsg(`已還原 ${entries.length} 項資料，重新載入中…`);
+                  setRestoreMsg(`已還原 ${entries.length} 項資料${from}，重新載入中…`);
                   bus.toast?.(
-                    `✅ 已從備份還原 ${entries.length} 項資料並存檔，正在重新載入`,
+                    `✅ 已從備份還原 ${entries.length} 項資料${from}並存檔，正在重新載入`,
                   );
                   setTimeout(() => window.location.reload(), 800);
                 } catch (err) {
