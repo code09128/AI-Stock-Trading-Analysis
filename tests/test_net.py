@@ -87,6 +87,27 @@ class MacCertTest(unittest.TestCase):
             self.assertEqual(self._run("win32", None, tmp), (False, None, False))
 
 
+class TaiwanRootCertTests(unittest.TestCase):
+    """新電腦的 Windows 還沒安裝 TWCA 根憑證時，證交所與櫃買中心也要能驗證。"""
+
+    def test_default_https_context_trusts_twca_root(self):
+        import hashlib
+        import ssl
+        from unittest.mock import patch
+        from src.market import net
+        der = ssl.PEM_cert_to_DER_cert(net.TWCA_GLOBAL_ROOT)
+        self.assertEqual(hashlib.sha256(der).hexdigest(), "59769007f7685d0fcd50872f9f95d5755a5b2b457d81f3692b610a98672f0e1b")
+        bare = ssl.SSLContext(ssl.PROTOCOL_TLS_CLIENT)  # 沒有任何根憑證的電腦
+        with patch.object(ssl, "_create_default_https_context", lambda: bare):
+            net.trust_tw_root()
+            net.trust_tw_root()  # 重複呼叫不會疊加
+            ctx = ssl._create_default_https_context()
+        self.assertEqual(ctx.get_ca_certs(binary_form=True), [der])
+        self.assertEqual(ctx.verify_mode, ssl.CERT_REQUIRED)  # 仍然完整驗證
+        self.assertTrue(ctx.check_hostname)
+        self.assertTrue(getattr(ssl._create_default_https_context, "_tw_root", False))  # 載入 net 就已生效
+
+
 class PoliteLimitTests(unittest.TestCase):
     HOST = "mis.twse.com.tw"
 
