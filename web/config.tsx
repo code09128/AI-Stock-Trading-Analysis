@@ -88,6 +88,16 @@ const ICON_PATHS = {
       <path d="M7 6.5h10M6.2 8l4.6 8.3M17.8 8l-4.6 8.3" />
     </>
   ),
+  pattern: (
+    <>
+      <path d="M5 3v3M5 13v3" />
+      <rect width="4" height="7" x="3" y="6" rx="1" />
+      <path d="M12 2v2M12 12v2" />
+      <rect width="4" height="8" x="10" y="4" rx="1" />
+      <circle cx="16.5" cy="16.5" r="3.5" />
+      <path d="m19 19 2.5 2.5" />
+    </>
+  ),
   grid: (
     <>
       <rect width="7" height="7" x="3" y="3" rx="1" />
@@ -154,6 +164,14 @@ const NAV_ITEMS = [
     title: '產業鏈地圖',
     subtitle: '全部類股即時漲跌，點進去看上中下游環節與個股，可回放近 30 日',
     icon: 'chain',
+  },
+  {
+    id: 'patterns',
+    group: '行情',
+    short: '型態選股',
+    title: '型態選股',
+    subtitle: '從上市櫃全部股票找出今天符合 10 種 K 棒型態的標的（盤後），附規則與歷史統計',
+    icon: 'pattern',
   },
   {
     id: 'multichart',

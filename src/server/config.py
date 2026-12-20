@@ -54,7 +54,10 @@ def get_app_dir() -> Path:
 
 
 def get_web_dir() -> Path:
-    """若程式資料夾下有線上更新的 update/web，優先使用；否則使用內建或原始碼的 web/。"""
+    """若程式資料夾下有線上更新的 update/web，優先使用；否則使用內建或原始碼的 web/。
+    原始碼專案（有 .git）一律用自己的 web/：update/ 是從 dist\\ 執行的打包版在用的（兩者共用專案根目錄）。"""
+    if not getattr(sys, "frozen", False) and (get_app_dir() / ".git").exists():
+        return get_resource_dir() / "web"
     up_web = get_app_dir() / "update" / "web"
     if (up_web / "index.html").is_file():
         return up_web

@@ -5,7 +5,7 @@ import time
 
 from src.market import quote_provider
 from src.market.etf_reference import ETF_POOL
-from src.market import etf_data, chart_data, chip_data, finmind, fx, heatmap, industry_map, market_board, markets, rankings, symbol_search, econ_calendar
+from src.market import etf_data, chart_data, chip_data, finmind, fx, heatmap, industry_map, market_board, markets, pattern_screener, rankings, symbol_search, econ_calendar
 from src.company import stock_info
 from src.server.config import WATCHLIST_NAMES
 from src.server.params import arg_num
@@ -121,6 +121,10 @@ class MarketDataHandlers:
         kind = str(payload.get("kind") or "gain")
         theme = str(payload.get("theme") or "")[:40]
         return {**rankings.ranking(market, kind, theme), "timestamp": time.strftime("%H:%M:%S")}
+
+    def handle_pattern_symbols(self, payload: Dict[str, Any]) -> Dict[str, Any]:
+        """型態選股頁：自選股／持股裡的非台股，逐檔判斷最後一根已收盤的 K 棒。"""
+        return pattern_screener.scan_symbols(self.adapter, [str(x) for x in payload.get("symbols") or []])
 
     def handle_sparks(self, payload: Dict[str, Any]) -> Dict[str, Any]:
         syms = [str(x) for x in payload.get("symbols", [])][:40]

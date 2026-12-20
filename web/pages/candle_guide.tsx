@@ -661,6 +661,7 @@ const CandleGuide = () => (
       <Patterns />
       <p className="text-[11px] text-slate-500 mt-2">
         單根型態只是線索，要搭配位置（高檔／低檔）、成交量與前後幾根一起看，不能單獨當買賣訊號。
+        想看今天哪些股票出現長紅、吞噬、孤島晨星等型態，到左側「型態選股」。
       </p>
     </div>
     <div>

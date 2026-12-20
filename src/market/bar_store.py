@@ -157,6 +157,18 @@ def daily(kind: str, key: str, loader: Callable[[], Any], max_age: float = 86400
         return cached.get("value")  # 這次抓回空的但以前有：可能是暫時失敗，沿用舊的（下次過期再試）
 
 
+def prune(kind: str, before: str) -> None:
+    """刪掉 data/<kind>/ 裡檔名（日期 YYYY-MM-DD）早於 before 的檔案；只給 pattern_screener 這種每天多一個檔的資料用。"""
+    if not enabled():
+        return
+    for f in (_DIR.parent / kind).glob("????-??-??.json"):
+        if f.stem < before:
+            try:
+                f.unlink()
+            except OSError:
+                pass  # 檔案被鎖住：下次再刪
+
+
 def peek(symbol: str, start: str) -> Optional[List[list]]:
     """不連網：本機資料從 start 以前就有時回傳全部列，否則 None。"""
     path = _path(symbol)

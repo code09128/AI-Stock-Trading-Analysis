@@ -7,6 +7,7 @@
 - 排隊有時間上限：等太久就直接當作逾時，讓呼叫端走原本的失敗處理（重試、顯示錯誤），不要無限期卡著。
 """
 
+import gzip
 import http.client
 import json
 import os
@@ -230,6 +231,8 @@ def http_bytes(url: str, timeout: float = 8, opener: Any = None,
         _polite_before(host)
         with host_slot(url), opener_open(req, timeout=timeout) as resp:
             raw = resp.read()
+            if (getattr(resp, "headers", None) or {}).get("Content-Encoding") == "gzip":  # 呼叫端有帶 Accept-Encoding 才會發生
+                raw = gzip.decompress(raw)
             rec["status"] = getattr(resp, "status", 200)
             rec["bytes"] = len(raw)
         _polite_after(host, None)

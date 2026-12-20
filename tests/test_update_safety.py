@@ -2,6 +2,7 @@
 
 import io
 import json
+import shutil
 import sys
 import tempfile
 import unittest
@@ -9,7 +10,7 @@ import zipfile
 from pathlib import Path
 from unittest.mock import patch
 
-from src.server import updater as up
+from src.server import config, updater as up
 
 
 class Sandbox(unittest.TestCase):
@@ -45,6 +46,19 @@ class Sandbox(unittest.TestCase):
         """模擬「新的一次程式啟動」（同一個行程內第二次呼叫不會再算一次）。"""
         up._boot_counted = False
         return up.activate_update_if_present(**kw)
+
+    def test_source_checkout_never_touches_update_of_packaged_app(self):
+        """原始碼專案和從 dist\\ 執行的打包版共用專案根目錄：跑測試或 run.py 不能刪掉、計次或改用打包版的 update/。"""
+        (self.app / ".git").mkdir()
+        for ver in ("1.0.12", "1.0.14"):  # 一樣新（原本會被刪）、比較新（原本會計次並掛上）
+            d = self.make_update(ver)
+            self.assertFalse(self.boot())
+            self.assertTrue((d / "src" / "mod.py").is_file())
+            self.assertFalse((self.app / up.STATE_NAME).exists())
+            self.assertEqual(up.current_version()["version"], self.BUNDLED)
+            with patch.object(config, "get_app_dir", return_value=self.app), patch.object(config, "get_resource_dir", return_value=self.res):
+                self.assertEqual(config.get_web_dir(), self.res / "web")
+            shutil.rmtree(d)
 
     def make_update(self, version="1.0.14", body="X = 1\n"):
         d = self.app / "update"

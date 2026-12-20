@@ -48,6 +48,7 @@ import './pages/watch';
 import './pages/market_board';
 import './pages/orbit_engine';
 import './pages/industry_chain';
+import './pages/pattern_screener';
 import './pages/multi_chart';
 import './pages/savings_plan';
 import './pages/savings_portfolio';

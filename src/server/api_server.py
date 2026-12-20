@@ -22,7 +22,7 @@ from typing import Any, Callable, Dict
 
 from src.ai import ai_client
 from src.company import analyst, fundamentals, ownership, valuation
-from src.market import bar_store, net, quote_provider, trade_rules
+from src.market import bar_store, net, pattern_screener, quote_provider, trade_rules
 from src.server import activity_log, alert_engine, autostart, env_settings, jobs, updater, user_data, web_bundle
 from src.server.config import WEB_DIR, get_app_dir, get_resource_dir, get_web_dir, load_env_file, WATCHLIST_NAMES  # noqa: F401
 
@@ -52,6 +52,7 @@ GET_ROUTES: Dict[str, Callable[[], Any]] = {
     "/api/board/calendar": lambda: D.handle_board("calendar"),
     "/api/chains/map": D.handle_chain_map,
     "/api/chains/map_us": D.handle_chain_map_us,
+    "/api/patterns/progress": pattern_screener.progress,  # 型態選股第一次補資料的進度
     "/api/update/status": updater.current_version,
     "/api/update/check": updater.check_update,
 }
@@ -78,6 +79,8 @@ ROUTES: Dict[str, Callable[[Dict[str, Any]], Any]] = {
     "/api/chains/detail": D.handle_chain_detail,
     "/api/chains/history": D.handle_chain_history,
     "/api/rankings": D.handle_rankings,  # 看盤頁「探索」榜單
+    "/api/patterns/market": lambda p: pattern_screener.market_scan(),  # 型態選股：台股全市場
+    "/api/patterns/symbols": D.handle_pattern_symbols,  # 型態選股：自選股／持股裡的美股等非台股
     "/api/trade_rules": lambda p: trade_rules.rules_for(arg_ticker(p, "symbol")),
     # 五個分析功能
     "/api/mod1/analyze": D.handle_mod1_analyze,

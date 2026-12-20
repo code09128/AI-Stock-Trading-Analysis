@@ -198,6 +198,8 @@ def bundled_version() -> str:
 
 
 def _update_info() -> Dict[str, Any]:
+    if _is_source_checkout():  # update/ 是打包版的，不是目前在跑的程式
+        return {}
     return _read_json(update_dir() / "version.json") or {}
 
 
@@ -212,7 +214,11 @@ def current_version() -> Dict[str, Any]:
 
 
 def activate_update_if_present(count_boot: bool = True) -> bool:
-    """update/ 裡的版本比內建新才掛上（優先載入）；內建版已經一樣新或更新（例如重裝了新的安裝包）就清掉 update/。"""
+    """update/ 裡的版本比內建新才掛上（優先載入）；內建版已經一樣新或更新（例如重裝了新的安裝包）就清掉 update/。
+    原始碼專案（有 .git）完全不碰 update/：從 dist\\ 執行的打包版和它共用專案根目錄，
+    在這裡清掉或計次會刪到正在執行的打包版的更新檔（跑單元測試也會觸發）。"""
+    if _is_source_checkout():
+        return False
     up = update_dir()
     if os.environ.get("TRADING_SAFE_MODE") == "1":
         return False

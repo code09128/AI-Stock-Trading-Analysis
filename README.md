@@ -12,6 +12,7 @@
 | **個股（行情）** | 右側最上面一行是問候語（今天自選幾漲幾跌、台美股盤中／休市）與指標卡（持股市值、今日損益、未實現損益、提醒，點了直接打開持股或提醒）；左側清單分兩頁：自選（清單／技術檢視；可拖動調整順序、篩選與排序收成一列、整個清單可收成只剩代號的細條）、我的持股（最上面是市值、今日損益、未實現損益摘要卡；含碎股、帳戶現金、已領配息對帳；配息月曆檢視），提醒收在清單底部；報價下方一排大數字卡（開高低量）；即時報價、五檔、分時圖、52 週區間；**Windows 系統匣常駐背景提醒**（價格、漲跌幅、RSI 原生 Toast 通知）；模擬下單（台股整張／零股、ROD／IOC／FOK，美股限價／市價，多市場每手股數檢核與法定稅費，海外可設券商手續費率與每筆最低）；基本資料與配息；**市場熱力**（熱力圖：成交金額／市值／等權重／持股市值，紅漲綠跌；範圍含台股全產業與美股全產業；下方是熱門漲跌、ETF 精選與主題排行） |
 | **大盤籌碼** | 開盤前先看大環境：國際指數（美股、亞洲、美元指數、匯率）、美股期貨、**本週經濟日曆**（美歐英日中等主要經濟數據與央行事件，台灣時間；來源每小時更新、最多 1 小時抓一次並存檔，沒有台灣、沒有公布值）、**台指期日盤＋夜盤**與期現貨價差；三大法人近 10 日買賣超、類股成交比重；**產業漲跌排行**（證交所各類股，附成交金額、比重、量比）；**台灣 50**（上市市值前 50 大，盤中即時、量比、市值）。全部公開資料，不需金鑰 |
 | **產業鏈地圖** | 以大盤（加權指數／S&P 500）為核心、證交所全部類股（約 32 個）依上下游分圈繞行的軌道圖（可拖曳縮放；引力、吸積盤、牽引絲表示誰在拉誰，漲跌越大越強；大漲龍捲風、大跌漩渦、相關的一起大漲大跌連成風暴前緣；背景銀河是 Poly Haven 的 CC0 夜空全景，轉檔見 `tools/sky_emissive.py`），漲跌用**即時類股指數**上色（盤中隨成交更新，少數沒有即時指數的類股用盤後資料），圓的大小是成交比重；有整理產業鏈的類股（半導體、AI 伺服器、通信網路、面板顯示、電腦與週邊、印刷電路板、被動元件、電動車、重電與綠能、石化塑膠、航運、金融保險、鋼鐵、水泥營建、紡織與鞋業、食品民生、自動化機械、生技醫療、電子通路、資訊與雲端服務、零售與貿易、觀光餐旅與休閒、能源與環保、玻璃陶瓷與衛浴、化學與橡膠、遊戲與數位娛樂、五金與金屬製品，共 27 條；相關類股合併成一條，點合併進來的類股也進得到那條鏈）點進去展開**上中下游環節與個股**，環節漲跌是個股即時報價以成交值加權，光纖上的光點代表資金流向；可**回放近 30 日**看漲跌怎麼由上游傳到下游。切到「美股」有 12 條鏈，涵蓋 11 檔 SPDR 類股 ETF 代表的全部類股；環節分類是自行整理的示意（不是官方資料），更新方式見 `src/market/chain_data.py` 開頭 |
+| **型態選股** | 收盤後從上市櫃全部股票與 ETF 找出 10 種 K 棒型態（長紅、吞噬、孤島晨星／夜星、一紅吃三黑、內困三日翻紅與對應的偏空版本），偏多、偏空分開列檔數，點進去看清單、採用的數字規則與歷史統計；可只看自選股／持股（含美股）。資料是證交所＋櫃買中心盤後行情，每個交易日約 14:30 後更新，第一次要補 14 個交易日（約半分鐘），存在 `data/market_daily/`。除權息當天的缺口不會誤判成型態 |
 | **多圖走勢** | 一次看 2×2／3×3／4×4 或自訂幾列幾欄（每邊 1～6）的分時走勢，每格自己輸入代號；版面可自行新增（最多 20 組）、改名、刪除，各自儲存（可一鍵帶入自選股或持股） |
 | **個股（技術分析）** | 還權日 K（可切 5／15／60 分 K，可疊**布林通道**、K 線**買賣訊號標記**：固定規則，2019 起 10 檔台美股實測相對隨機進場優勢很小，只當找突破位置的輔助，統計與限制見 `src/technical/signals.py`、`tools/backtest_signals.py`；另有「K 線收盤規則」可切換：標出頭和底、多頭確認、收盤跌破前一天低點出場、高檔大量轉弱，實測同樣沒有優勢，見 `src/technical/kline_rules.py`、`tools/backtest_kline_rules.py`）、**盤中指標即時重算**（均線、RSI、MACD、ATR 自動納入盤中最新價）、支撐壓力、100 分趨勢評分、多空三情境、週線；買進／觀望／賣出條件；顯示你這檔持股在停損／目標價的賺賠 |
 | **個股（新聞判斷）** | 按「分析新聞」一鍵產出研究摘要（整體語氣、重點新聞、已反映程度、資料缺口、時間軸、引用清單；語氣是標題關鍵字粗估，近期樣本沒有顯示預測力，見 `tools/backtest_news_tone.py`）；多來源真實新聞（Google News、鉅亨網、Yahoo 奇摩股市、MoneyDJ、證交所重大訊息、SEC 8-K、分析專欄），附摘要、去重；**重大訊息每日存檔（保留 90 天）與歷史公告查詢**；判斷消息是否已反映在股價（Priced-in）與預期波動區間；近期新聞彙整 |
@@ -187,6 +188,7 @@ cd AI-Stock-Trading-Analysis
 | 桌面版視窗的瀏覽器資料（偏好設定、快取） | `data/webview/` |
 | Yahoo 日 K | `data/bar_cache/`（每檔一個檔，第一次整段下載，之後只補最近一個月；配息後自動調整還原價，對不起來就整段重抓；刪掉資料夾即可全部重抓） |
 | ETF 成分股（元大 ETF 為完整清單，其他為 Yahoo 前十大） | `data/etf_holdings/`（一天內直接用，過期才重抓；抓失敗沿用舊的） |
+| 型態選股的全市場盤後資料 | `data/market_daily/`（每個交易日一檔，保留最近 14 個交易日） |
 | 報價、新聞 | 只暫存在記憶體，不存檔 |
 
 `data/`、`.env`、`logs/` 都已排除在 Git 之外，不會上傳。搬移程式資料夾時連同這些一起搬，資料就不會遺失。
@@ -196,6 +198,7 @@ cd AI-Stock-Trading-Analysis
 全部是公開資料介面（JSON／RSS），不是爬網頁畫面；抓不到時直接顯示錯誤，不會用假資料補位。
 
 - **台股報價**：證交所 MIS（約延遲 5 秒；盤前 8:30～9:00 與收盤前 13:25～13:30 的試撮價只在報價卡與清單顯示並標「試撮」，不當成交價，不會觸發提醒或算進持股損益；8:30 前還沒有試撮時顯示昨收）；公司與基金基本資料、本益比、ETF 發行單位數：TWSE OpenAPI
+- **型態選股**：證交所 MI_INDEX、櫃買中心 dailyQuotes（每天各一次，一次給全市場）
 - **美股與海外報價、日 K、指數、匯率**：Yahoo Finance
 - **台股備援日 K、籌碼、配息、月營收、財報**：FinMind
 - **新聞**：Google News RSS、鉅亨網、Yahoo 奇摩股市 RSS、MoneyDJ／玩股網／財報狗／TradingView／ETFdb（經 Google News 限定站台）、證交所重大訊息、SEC EDGAR 8-K
@@ -293,7 +296,7 @@ src/
 ├── market/      行情與市場規則：quote_provider（TWSE MIS／Yahoo 即時報價）、data_adapter（日 K）、bar_store（日 K 本機快取）、bar、
 │                net（對外連線數量控管、Mac 根憑證）、cache（記憶體快取）、
 │                trade_rules（海外手續費/每手股數）、finmind、finmind_store（FinMind 歷史本機快取）、chip_data（籌碼）、etf_data、etf_reference、
-│                chart_data、heatmap（股市熱力圖）、market_board（大盤籌碼頁：國際指數、台指期、法人、產業、台灣 50）、econ_calendar（經濟日曆）、industry_map＋chain_data（產業鏈地圖的資料與自行整理的產業鏈定義）、fx、markets、market_calendar、market_rules、tz
+│                chart_data、heatmap（股市熱力圖）、market_board（大盤籌碼頁：國際指數、台指期、法人、產業、台灣 50）、econ_calendar（經濟日曆）、pattern_screener（型態選股：全市場盤後資料）、industry_map＋chain_data（產業鏈地圖的資料與自行整理的產業鏈定義）、fx、markets、market_calendar、market_rules、tz
 ├── technical/   技術分析：indicators、trend_score（100 分趨勢評分）、scenarios（多空三情境）、weekly（週 K）
 ├── news/        新聞：news_feed（多來源抓取與去重）、announcement_store（重大訊息每日存檔與歷史）、
 │                news_strategy（Priced-in／波動區間）、news_digest（近期新聞彙整）
@@ -318,7 +321,7 @@ src/
 - `app.tsx` 外殼與側邊導覽；`config.tsx`、`ui.tsx`、`charts.tsx`、`live_widgets.tsx`、`markdown.tsx` 共用元件；`sync_store.tsx` 資料同步；`boot_loader.tsx` 啟動預載；`desktop_bridge.tsx` 桌面版關閉確認、畫面縮放與背景工作（postJob）；`ai_store.tsx`、`portfolio_store.tsx` 跨頁狀態
 - `panels/`：technical（＋technical_parts 籌碼與持股卡片）、news、backtest（＋backtest_parts 小元件、backtest_verify 驗證類、backtest_tools 今日訊號／Pine／PDF、backtest_replay K 線回放、backtest_portfolio 策略組合、backtest_custom 自訂策略）、portfolio、journal、selftest（各分析頁）
 - `export_report.tsx`：右上角「匯出報告」的 JSON／Markdown 組裝
-- `pages/`：watch（看盤）、heatmap（股市熱力圖）、market_board（大盤籌碼）、industry_chain＋orbit_engine（產業鏈地圖與它的 Canvas 軌道引擎）、multi_chart（多圖走勢）、savings_plan（存股計畫）、savings_portfolio（存股計畫的投資組合）、holdings_panel、order_panel、stock_info_panel、overview_alerts、
+- `pages/`：watch（看盤）、heatmap（股市熱力圖）、market_board（大盤籌碼）、pattern_screener（型態選股）、industry_chain＋orbit_engine（產業鏈地圖與它的 Canvas 軌道引擎）、multi_chart（多圖走勢）、savings_plan（存股計畫）、savings_portfolio（存股計畫的投資組合）、holdings_panel、order_panel、stock_info_panel、overview_alerts、
   settings／settings_ai（AI 連線編輯）／settings_background（背景服務）／settings_keys／settings_monitor、guide、tour、candle_guide、strategy_guide
 
 開發進度、待辦與已知限制見 [`Continue.md`](Continue.md)。

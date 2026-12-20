@@ -1,3 +1,5 @@
+import gzip
+import io
 import threading
 import time
 import unittest
@@ -8,6 +10,17 @@ from src.market import net
 MIS = "https://mis.twse.com.tw/stock/api/getStockInfo.jsp?ex_ch=tse_2330.tw"
 YAHOO_LIVE = "https://query1.finance.yahoo.com/v8/finance/chart/2330.TW?interval=1d&range=5d"
 YAHOO_BULK = "https://query1.finance.yahoo.com/v8/finance/chart/2330.TW?interval=1d&range=10y"
+
+
+class GzipTest(unittest.TestCase):
+    def test_gzip_body_is_decoded(self):
+        class Resp(io.BytesIO):
+            headers = {"Content-Encoding": "gzip"}
+
+        class Opener:
+            def open(self, req, timeout):
+                return Resp(gzip.compress('{"名稱": "台積電"}'.encode("utf-8")))
+        self.assertEqual(net.http_json("https://example.com/x", opener=Opener(), headers={"Accept-Encoding": "gzip"}), {"名稱": "台積電"})
 
 
 class HostSlotTest(unittest.TestCase):

@@ -23,6 +23,7 @@ import { IndustryChainPage } from './pages/industry_chain';
 import { MultiChartPage } from './pages/multi_chart';
 import { SavingsPlanPage } from './pages/savings_plan';
 import { OrderLogPage } from './pages/order_log';
+import { PatternScreenerPage } from './pages/pattern_screener';
 import { SettingsPage } from './pages/settings';
 import { GuideTour } from './pages/tour';
 import { GuidePage, tourAlreadyDone } from './pages/guide';
@@ -1113,6 +1114,7 @@ function App() {
             )}
             {activeTab === 'board' && <MarketBoardPage />}
             {activeTab === 'chains' && <IndustryChainPage />}
+            {activeTab === 'patterns' && <PatternScreenerPage />}
             {activeTab === 'multichart' && <MultiChartPage />}
             {activeTab === 'savings' && <SavingsPlanPage />}
             {activeTab === 'orders' && <OrderLogPage />}

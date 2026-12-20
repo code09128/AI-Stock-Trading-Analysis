@@ -39,7 +39,7 @@ class TourTargetTests(unittest.TestCase):
         self.assertEqual(missing, [], f"導覽目標在畫面原始碼找不到：{missing}")
 
     def test_flow_targets_exist_too(self):
-        flows = set(re.findall(r"\['(?:watch|mod\d|board|chains|multichart|savings|settings)', '[^']*', '([\w-]+)'", self.tour))
+        flows = set(re.findall(r"\['(?:watch|mod\d|board|chains|patterns|multichart|savings|settings)', '[^']*', '([\w-]+)'", self.tour))
         missing = [t for t in sorted(flows) if not self.exists(t)]
         self.assertEqual(missing, [], f"流程卡的導覽目標找不到：{missing}")
 
