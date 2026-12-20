@@ -1,5 +1,5 @@
 // 型態選股頁：今天收盤符合 10 種 K 棒型態的股票（規則在 src/technical/candle_patterns.py，文字由後端回傳，兩邊不會寫得不一樣）。
-// 台股＝上市＋上櫃全市場盤後資料；切到自選股／持股時，台股從同一份結果篩選，美股等非台股另外逐檔查。
+// 台股＝上市＋上櫃全市場盤後資料；美股＝市值前 500 大，切過去才下載；切到自選股／持股時，台股從同一份結果篩選，美股等非台股另外逐檔查。
 import { postJob } from '../desktop_bridge';
 import { usePortfolio } from '../portfolio_store';
 import { RefreshButton } from '../refresh_button';
@@ -28,6 +28,7 @@ type Market = {
   date: string;
   universe: number;
   adjusted: number;
+  failed?: string[];
   warning: string | null;
   patterns: Pattern[];
   base: Stats;
@@ -35,13 +36,15 @@ type Market = {
   source: string;
 };
 type Foreign = { error?: string; hits: Record<string, Row[]>; scanned: number; errors: { symbol: string; error: string }[]; skipped: number };
-type Scope = 'all' | 'watch' | 'hold';
+type Scope = 'all' | 'us' | 'watch' | 'hold';
+type Progress = { done: number; total: number };
 
 const PAGE = 30;
 const MIN_SAMPLE = 100; // 歷史次數少於這個數就不給比例，避免把 4 次的結果當成規律
 const HORIZONS = ['5', '10', '20'];
 const SCOPES: [Scope, string][] = [
   ['all', '台股全市場'],
+  ['us', '美股前 500 大'],
   ['watch', '我的自選股'],
   ['hold', '我的持股'],
 ];
@@ -75,7 +78,7 @@ function MiniCandles({ shape, bias }: { shape: string; bias: 'bull' | 'bear' }) 
 
 const money = (r: Row) => {
   if (!r.turnover) return '--';
-  const cur = isTW(r.symbol) ? '' : ' 當地幣';
+  const cur = isTW(r.symbol) ? '' : r.market === '美股' ? ' 美元' : ' 當地幣';
   return r.turnover >= 1e8 ? `${fmt(r.turnover / 1e8, 1)} 億${cur}` : `${fmt(r.turnover / 1e4, 0)} 萬${cur}`;
 };
 
@@ -121,31 +124,37 @@ function StatsTable({ stats, base, note }: { stats: Stats; base: Stats; note: st
 function PatternScreenerPage() {
   const { holdings } = usePortfolio();
   const [scope, setScope] = useState<Scope>('all');
-  const [data, setData] = useState<Market | null>(null);
+  const [tw, setTw] = useState<Market | null>(null);
+  const [us, setUs] = useState<Market | null>(null);
   const [foreignRes, setForeignRes] = useState<{ key: string; data: Foreign } | null>(null);
-  const [progress, setProgress] = useState({ done: 0, total: 0 });
-  const [error, setError] = useState('');
+  const [progress, setProgress] = useState<Progress>({ done: 0, total: 0 });
+  const [errors, setErrors] = useState({ tw: '', us: '' });
   const [picked, setPicked] = useState('');
   const [limit, setLimit] = useState(PAGE);
 
-  const load = useCallback(async () => {
+  // 台股、美股的結果與錯誤分開存，切換範圍時不會互相蓋掉
+  const inUs = scope === 'us';
+  const data = inUs ? us : tw;
+  const error = inUs ? errors.us : errors.tw;
+  const load = useCallback(async (market: 'tw' | 'us') => {
+    const done = (msg: string) => setErrors((e) => ({ ...e, [market]: msg }));
     try {
-      const d: Market = await postJob('/api/patterns/market', {});
+      const d: Market = await postJob(market === 'us' ? '/api/patterns/us_market' : '/api/patterns/market', {});
       if (d.error) throw new Error(d.error);
-      setData(d);
-      setError('');
+      (market === 'us' ? setUs : setTw)(d);
+      done('');
       return true;
     } catch (e) {
-      setError(String((e as Error).message || e));
+      done(String((e as Error).message || e));
       return false;
     }
   }, []);
   useEffect(() => {
-    load();
-  }, [load]);
+    load(inUs ? 'us' : 'tw');
+  }, [load, inUs]);
 
   const mine: string[] = useMemo(() => {
-    if (scope === 'all') return [];
+    if (scope === 'all' || scope === 'us') return [];
     const src = scope === 'watch' ? readLS(LS_WATCH, null) || DEFAULT_WATCH : holdings.map((h) => h?.symbol);
     return uniqueSymbols(src).map((s) => normSym(String(s)));
   }, [scope, holdings]);
@@ -170,23 +179,25 @@ function PatternScreenerPage() {
   // 第一次補資料時顯示進度；有資料或出錯就停
   const waiting = !data && !error;
   useEffect(() => {
+    setProgress({ done: 0, total: 0 });
     if (!waiting) return undefined;
     let live = true;
     const t = setInterval(() => {
       fetch('/api/patterns/progress')
         .then((r) => r.json())
-        .then((d) => live && d.total && setProgress(d))
+        .then((d) => (inUs ? d.us : d))
+        .then((d?: Progress) => live && d?.total && setProgress(d))
         .catch(() => {}); // 進度只是提示，失敗由 load 回報
     }, 1500);
     return () => {
       live = false;
       clearInterval(t);
     };
-  }, [waiting]);
+  }, [waiting, inUs]);
 
   const patterns = useMemo(() => {
     if (!data) return [];
-    if (scope === 'all') return data.patterns;
+    if (scope === 'all' || scope === 'us') return data.patterns;
     const own = new Set(mine.map(baseCode));
     return data.patterns.map((p) => {
       const rows = [...p.rows.filter((r) => own.has(baseCode(r.symbol))), ...(foreign?.hits?.[p.id] || [])];
@@ -232,11 +243,15 @@ function PatternScreenerPage() {
     <div className="space-y-4" data-tour="patterns-root">
       <PageHead
         title="型態選股"
-        desc={data ? `${data.date} 收盤，從 ${fmt(data.universe, 0)} 檔上市櫃股票與 ETF 找出 10 種 K 棒型態` : '從上市櫃全部股票找出 10 種 K 棒型態（盤後資料）'}
+        desc={
+          data
+            ? `${data.date} 收盤，從 ${fmt(data.universe, 0)} 檔${inUs ? '美股大型股' : '上市櫃股票與 ETF '}找出 10 種 K 棒型態`
+            : `從${inUs ? '美股市值前 500 大' : '上市櫃全部股票'}找出 10 種 K 棒型態（盤後資料）`
+        }
         right={
           <RefreshButton
-            onRefresh={async () => (await Promise.all([load(), loadForeign()])).every(Boolean)}
-            title="重新讀取（盤後資料，每個交易日約 14:30 後更新一次）"
+            onRefresh={async () => (await Promise.all([load(inUs ? 'us' : 'tw'), loadForeign()])).every(Boolean)}
+            title={`重新讀取（盤後資料，每個交易日${inUs ? '美股收盤半小時' : '約 14:30 '}後更新一次）`}
             className="text-xs px-3 py-1.5 rounded-xl font-semibold"
           />
         }
@@ -274,17 +289,19 @@ function PatternScreenerPage() {
           <span className="ta-spin inline-block mr-2" aria-hidden="true">
             ↻
           </span>
-          讀取全市場盤後資料中…
+          {inUs ? '讀取美股大型股日 K 中…' : '讀取全市場盤後資料中…'}
           <p className="mt-2 mb-0 text-xs text-slate-400">
-            第一次使用要補最近 14 個交易日，約半分鐘；之後資料存在本機，幾秒內就好。
-            {progress.total > 1 && `已完成 ${progress.done}／${progress.total} 天。`}
+            {inUs
+              ? '每個交易日第一次查要逐檔下載 500 檔，約半分鐘；同一天再看就很快。'
+              : '第一次使用要補最近 14 個交易日，約半分鐘；之後資料存在本機，幾秒內就好。'}
+            {progress.total > 1 && `已完成 ${progress.done}／${progress.total} ${inUs ? '檔' : '天'}。`}
           </p>
         </div>
       )}
 
       {data && (
         <>
-          {scope !== 'all' && foreignKey && (
+          {foreignKey && (
             <div className="text-xs text-slate-400" role="status">
               {!foreign
                 ? '美股等非台股逐檔查詢中…'
@@ -308,7 +325,7 @@ function PatternScreenerPage() {
               </p>
               {!current.rows.length && (
                 <p className="m-0 py-4 text-center text-xs text-slate-400">
-                  {scope === 'all' ? '今天沒有股票符合。條件較嚴的型態，有些日子一檔都沒有是正常的。' : '這個範圍裡今天沒有股票符合。'}
+                  {scope === 'all' || inUs ? '這天沒有股票符合。條件較嚴的型態，有些日子一檔都沒有是正常的。' : '這個範圍裡今天沒有股票符合。'}
                 </p>
               )}
               <ul className="m-0 grid list-none gap-x-8 p-0 xl:grid-cols-2">
@@ -353,7 +370,11 @@ function PatternScreenerPage() {
             <PCard title={`${current.name}出現之後，過去怎麼走？`} sub="歷史統計">
               <StatsTable stats={current.stats} base={data.base} note={data.stats_note} />
               <p className="m-0 text-xs leading-relaxed text-slate-300">
-                長紅、長黑各有約一萬次，結果和「任何一天買進」幾乎一樣。其他型態只有幾百次或更少，差距可能只是巧合，而且方向常和名稱相反（例如多頭吞噬之後 5 天上漲的比例反而比較低）。適合拿來找今天波動明顯的股票，不適合單獨當買賣訊號。
+                長紅、長黑各有約一萬次，結果和「任何一天買進」幾乎一樣。其他型態只有幾百次或更少，差距可能只是巧合，
+                {inUs
+                  ? '例如多頭吞噬之後看起來比較好，但十年只出現一百多次。'
+                  : '而且方向常和名稱相反（例如多頭吞噬之後 5 天上漲的比例反而比較低）。'}
+                適合拿來找當天波動明顯的股票，不適合單獨當買賣訊號。
               </p>
             </PCard>
           )}
@@ -361,12 +382,19 @@ function PatternScreenerPage() {
           <PCard title="資料與限制" defaultCollapsed>
             <ul className="m-0 space-y-1.5 pl-5 text-xs leading-relaxed text-slate-300">
               <li>來源：{data.source}。盤中不會變動。</li>
+              {!!data.failed?.length && <li>這次查不到：{data.failed.join('、')}。</li>}
               <li>同名型態沒有統一的定義，各家軟體門檻不同，所以檔數會和其他 App 不一樣。</li>
               <li>只看形狀，不看之前是漲勢或跌勢，也不看成交量；成交很少的股票也會列出，請留意成交金額。</li>
-              <li>
-                最近 3 天內有除權息或減資恢復交易的 {fmt(data.adjusted, 0)} 檔，價格和前一天不能直接比，跨過那天的型態不判。
-              </li>
-              <li>權證、ETN、特別股不在範圍內。美股等其他市場只查自選股與持股，用還權日 K、已收盤的那一天。</li>
+              {inUs ? (
+                <li>只掃市值前 500 大的普通股與 ADR，用還權日 K，除權息與拆股不會誤判。特別股、公司債、權證與 ETF 不在範圍內；其他美股可加入自選股，再切到「我的自選股」查。</li>
+              ) : (
+                <>
+                  <li>
+                    最近 3 天內有除權息或減資恢復交易的 {fmt(data.adjusted, 0)} 檔，價格和前一天不能直接比，跨過那天的型態不判。
+                  </li>
+                  <li>權證、ETN、特別股不在範圍內。自選股與持股裡的美股、港股等逐檔查，用還權日 K、已收盤的那一天。</li>
+                </>
+              )}
             </ul>
           </PCard>
         </>

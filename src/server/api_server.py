@@ -22,7 +22,7 @@ from typing import Any, Callable, Dict
 
 from src.ai import ai_client
 from src.company import analyst, fundamentals, ownership, valuation
-from src.market import bar_store, net, pattern_screener, quote_provider, trade_rules
+from src.market import bar_store, net, pattern_screener, pattern_screener_us, quote_provider, trade_rules
 from src.server import activity_log, alert_engine, autostart, env_settings, jobs, updater, user_data, web_bundle
 from src.server.config import WEB_DIR, get_app_dir, get_resource_dir, get_web_dir, load_env_file, WATCHLIST_NAMES  # noqa: F401
 
@@ -32,6 +32,8 @@ from src.server.params import arg_num, arg_ticker  # noqa: F401
 from src.technical.weekly import to_weekly_bars, weekly_summary  # noqa: F401
 
 D = DISPATCHER
+
+_running_version = ""  # 這個行程啟動時的版本；線上更新不會重載本檔，新增的 API 要重開程式才有
 
 GET_ROUTES: Dict[str, Callable[[], Any]] = {
     "/api/health": D.handle_health,
@@ -52,8 +54,8 @@ GET_ROUTES: Dict[str, Callable[[], Any]] = {
     "/api/board/calendar": lambda: D.handle_board("calendar"),
     "/api/chains/map": D.handle_chain_map,
     "/api/chains/map_us": D.handle_chain_map_us,
-    "/api/patterns/progress": pattern_screener.progress,  # 型態選股第一次補資料的進度
-    "/api/update/status": updater.current_version,
+    "/api/patterns/progress": lambda: {**pattern_screener.progress(), "us": pattern_screener_us.progress()},  # 型態選股第一次補資料的進度
+    "/api/update/status": lambda: {**updater.current_version(), "running": _running_version},  # running 不同＝更新後還沒重開
     "/api/update/check": updater.check_update,
 }
 
@@ -80,6 +82,7 @@ ROUTES: Dict[str, Callable[[Dict[str, Any]], Any]] = {
     "/api/chains/history": D.handle_chain_history,
     "/api/rankings": D.handle_rankings,  # 看盤頁「探索」榜單
     "/api/patterns/market": lambda p: pattern_screener.market_scan(),  # 型態選股：台股全市場
+    "/api/patterns/us_market": lambda p: pattern_screener_us.market_scan(),  # 型態選股：美股大型股
     "/api/patterns/symbols": D.handle_pattern_symbols,  # 型態選股：自選股／持股裡的美股等非台股
     "/api/trade_rules": lambda p: trade_rules.rules_for(arg_ticker(p, "symbol")),
     # 五個分析功能
@@ -312,7 +315,9 @@ class TradingAPIRequestHandler(SimpleHTTPRequestHandler):
 
 def make_server(port: int = 8088) -> ThreadingHTTPServer:
     """載入 .env 並綁定埠號（綁定失敗會丟 OSError）；呼叫端自己決定在哪個執行緒 serve_forever。"""
+    global _running_version
     updater.activate_update_if_present()
+    _running_version = updater.current_version()["version"]
     loaded = load_env_file()
     if loaded:
         print(f"已從 .env 載入：{', '.join(loaded)}")  # 只印鍵名，不印值

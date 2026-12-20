@@ -1,12 +1,14 @@
 """K 棒型態與型態選股：規則邊界、鏡像、除權息排除、資料解析、交易日連續。全部離線。"""
 
+import tempfile
 import time
 import unittest
 from concurrent.futures import ThreadPoolExecutor
-from datetime import date, datetime
+from datetime import date, datetime, timezone
+from pathlib import Path
 from unittest import mock
 
-from src.market import pattern_screener as ps
+from src.market import bar_store, pattern_screener as ps, pattern_screener_us as us
 from src.market.bar import Bar
 from src.server import api_server, jobs
 from src.technical import candle_patterns as cp
@@ -273,9 +275,93 @@ class SymbolScanTests(unittest.TestCase):
         self.assertEqual((res["scanned"], res["skipped"]), (ps.MAX_SYMBOLS, 3))
 
     def test_routes_support_background_jobs(self):
-        for path in ("/api/patterns/market", "/api/patterns/symbols"):
+        for path in ("/api/patterns/market", "/api/patterns/us_market", "/api/patterns/symbols"):
             self.assertIn(path, api_server.ROUTES)
             self.assertIn(path, jobs.JOB_PATHS)
+
+
+def us_rows(last_day="2026-12-18", tail=(100, 103, 100, 103)):
+    """15 根日 K，最後一根是 last_day；格式同 _load_yahoo_raw。"""
+    days = [f"2026-12-{d:02d}" for d in range(1, 31) if date(2026, 12, d).weekday() < 5]
+    days = [f"2026-11-{d:02d}" for d in (23, 24, 25, 27, 30)] + [d for d in days if d <= last_day]
+    return [[d, 100.0, 101.0, 99.0, 100.5, 1000.0, 100.5] for d in days[:-1]] + [[days[-1], *map(float, tail), 5000.0, float(tail[3])]]
+
+
+class UsScanTests(unittest.TestCase):
+    NOW = datetime(2026, 12, 20, 6, 0, tzinfo=timezone.utc)  # 週日：最近收盤日是 12/18
+
+    def setUp(self):
+        us._CACHE.clear()
+        self.addCleanup(us._CACHE.clear)
+        self.addCleanup(bar_store.disable)
+
+    def scan(self, rows_of, symbols=("AAA", "BBB", "CCC", "DDD", "EEE"), now=None):
+        self.asked = []
+
+        def raw(_self, sym, rng):
+            self.asked.append(sym)
+            got = rows_of(sym)
+            if isinstance(got, Exception):
+                raise got
+            return {"rows": got}
+        with mock.patch.object(us, "_universe", return_value=[[s, f"{s} Inc."] for s in symbols]), \
+                mock.patch.object(us.DualMarketDataAdapter, "_load_yahoo_raw", raw):
+            return us.market_scan(now or self.NOW)
+
+    def test_universe_keeps_only_common_stock_by_market_cap(self):
+        names = [("OXY.WS", "Occidental Warrants", 9e12), ("METAM", "Meta 1/20th Interest in Series A Mandatory Convertible Preferred Stock", 8e12),
+                 ("TBB", "AT&T Inc. 5.350% Global Notes due 2066", 7e12), ("BRK/B", "Berkshire Hathaway Inc.", 2e12), ("AAPL", "Apple Inc. Common Stock", 5e12),
+                 ("ITUB", "Itau Unibanco American Depositary Shares (Each repstg 500 Preferred shares)", 1e12), ("ZZZ", "No cap", 0)]
+        payload = {"data": {"rows": [{"symbol": s, "name": n, "marketCap": str(c) if c else ""} for s, n, c in names]}}
+        with mock.patch.object(us, "TOP", 3):
+            self.assertEqual(us.parse_universe(payload), [["AAPL", "Apple Inc."], ["BRK-B", "Berkshire Hathaway Inc."], ["ITUB", "Itau Unibanco"]])
+        with self.assertRaisesRegex(RuntimeError, "來源可能改版"):
+            us.parse_universe({"data": None})
+
+    def test_last_session_waits_for_close_and_skips_holidays(self):
+        for utc, want in (((2026, 12, 18, 20, 0), "2026-12-17"), ((2026, 12, 18, 21, 45), "2026-12-18"), ((2026, 12, 20, 6, 0), "2026-12-18"),
+                          ((2026, 12, 26, 3, 0), "2026-12-24")):
+            self.assertEqual(us.last_session(datetime(*utc, tzinfo=timezone.utc)).isoformat(), want)
+
+    def test_unfinished_bar_is_ignored(self):
+        res = self.scan(lambda s: us_rows("2026-12-18"), now=datetime(2026, 12, 18, 18, 0, tzinfo=timezone.utc))  # 盤中
+        self.assertEqual((res["date"], sum(p["count"] for p in res["patterns"])), ("2026-12-17", 0))
+
+    def test_hits_failures_and_halted_stock(self):
+        symbols = [f"S{chr(65 + i)}" for i in range(20)]
+        res = self.scan(lambda s: OSError("逾時") if s == "SB" else us_rows("2026-12-17") if s == "SC" else us_rows(), symbols)
+        red = next(p for p in res["patterns"] if p["id"] == "long_red")
+        self.assertEqual((red["count"], res["universe"], res["failed"], res["warning"]), (18, 18, ["SB"], None))
+        self.assertEqual(self.asked.count("SB"), 2)  # 重試一次
+        self.assertEqual((red["rows"][0]["market"], red["rows"][0]["price"], red["rows"][0]["change_pct"]), ("美股", 103.0, 2.49))
+
+    def test_too_many_failures_is_an_error_and_resets_progress(self):
+        with self.assertRaisesRegex(RuntimeError, "抓不到"):
+            self.scan(lambda s: OSError("斷線"))
+        self.assertEqual(us.progress(), {"done": 0, "total": 0})
+
+    def test_incomplete_day_falls_back_and_is_not_saved(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            bar_store.enable(Path(tmp) / "data" / "bar_cache")
+            for tail in (None, (103, 103, 100, 103)):  # 整天沒有；或只有成交價、沒有開盤價
+                us._CACHE.clear()
+                res = self.scan(lambda s, tail=tail: us_rows("2026-12-18", tail) if tail else us_rows("2026-12-17", (100, 101, 99, 100.5)))
+                self.assertEqual(res["date"], "2026-12-17")
+                self.assertIn("還沒出齊", res["warning"])
+                self.assertEqual(list(Path(tmp).rglob("2026-12-18.json")), [])
+            us._CACHE.clear()
+            self.assertIsNone(self.scan(lambda s: us_rows())["warning"])
+            us._CACHE.clear()
+            self.assertEqual(self.scan(lambda s: us_rows())["universe"], 5)
+            self.assertEqual(self.asked, [])  # 第二次讀本機
+
+
+class RestartHintTests(unittest.TestCase):
+    def test_status_tells_when_running_code_is_older_than_the_update(self):
+        status = api_server.GET_ROUTES["/api/update/status"]
+        with mock.patch.object(api_server.updater, "current_version", return_value={"version": "1.2.0", "source": "線上更新版"}), \
+                mock.patch.object(api_server, "_running_version", "1.1.9"):
+            self.assertEqual((status()["version"], status()["running"]), ("1.2.0", "1.1.9"))
 
 
 if __name__ == "__main__":

@@ -28,7 +28,7 @@ import { SettingsPage } from './pages/settings';
 import { GuideTour } from './pages/tour';
 import { GuidePage, tourAlreadyDone } from './pages/guide';
 import { bootPreload } from './boot_loader';
-import { ZoomControl, pageAway, postJob } from './desktop_bridge';
+import { RESTART_HINT, ZoomControl, pageAway, postJob } from './desktop_bridge';
 import { buildExportReport, downloadText, stamp } from './export_report';
 
 const { useState, useEffect, useCallback, useMemo, useRef, useLayoutEffect } = React;
@@ -1087,6 +1087,7 @@ function App() {
           <div className="mt-2 pt-2 border-t border-slate-800/80" data-tour="index-bar">
             <IndexBar />
           </div>
+          <RestartNotice />
         </header>
 
         <div className="flex-1 overflow-y-auto p-3 md:p-6">
@@ -1287,6 +1288,23 @@ function App() {
             </div>
           );
         })()}
+    </div>
+  );
+}
+
+// 線上更新後還沒重開程式：畫面是新版、後端還是舊版（舊後端不會回 running），一直提示到重開為止
+function RestartNotice() {
+  const [show, setShow] = React.useState(false);
+  React.useEffect(() => {
+    fetch('/api/update/status')
+      .then((r) => r.json())
+      .then((d) => setShow(!!d.version && d.version !== d.running))
+      .catch(() => {}); // 查不到就不提示，不影響使用
+  }, []);
+  if (!show) return null;
+  return (
+    <div role="status" className="mt-2 rounded-xl border border-amber-400/40 bg-amber-500/10 px-3 py-2 text-xs text-amber-200">
+      {RESTART_HINT}，新功能才能使用。
     </div>
   );
 }

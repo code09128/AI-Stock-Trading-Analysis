@@ -10,7 +10,7 @@
 - 只留股票（4 碼）與 ETF（00 開頭）；權證、ETN、特別股、可轉債不列。
 - 除權息、減資恢復交易那天：交易所不給漲跌（上市標 X、上櫃寫「除息」等文字），或參考價和前一天收盤不同，
   跨過那天的型態不判，那幾檔另外計數。
-- 美股等其他市場沒有「一次給全市場」的免費資料，只掃使用者的自選股與持股（scan_symbols，Yahoo 還權日 K）。
+- 美股只掃市值前 500 大（pattern_screener_us.py）；自選股與持股裡的美股、港股等逐檔查（scan_symbols，Yahoo 還權日 K）。
 限制：盤後資料，盤中不會變；當天資料約 14:30 以後才有。
 """
 
@@ -212,12 +212,12 @@ def _is_break(prev: list, cur: list) -> bool:
     return cur[7] is None or abs(cur[7] - prev[5]) > 0.011  # 兩邊都是兩位小數，0.011 只容許捨入誤差
 
 
-def _pattern_list(hits: Dict[str, List[Dict[str, Any]]]) -> List[Dict[str, Any]]:
+def pattern_list(hits: Dict[str, List[Dict[str, Any]]], stats: Dict[str, Any] = STATS) -> List[Dict[str, Any]]:
     out = []
     for p in candle_patterns.PATTERNS:
         rows = sorted(hits.get(p["id"], []), key=lambda r: -(r.get("turnover") or 0))
         out.append({**{k: p[k] for k in ("id", "name", "bias", "rule", "shape")}, "count": len(rows), "rows": rows,
-                    "stats": STATS["patterns"].get(p["id"])})
+                    "stats": stats["patterns"].get(p["id"])})
     return out
 
 
@@ -245,7 +245,7 @@ def screen(days: List[Tuple[str, Dict[str, list]]]) -> Dict[str, Any]:
                 "volume": round(last[6] / 1000), "turnover": round(last[5] * last[6]), "date": days[-1][0]}
         for pid in ids:
             hits.setdefault(pid, []).append(item)
-    return {"date": days[-1][0], "universe": len(days[-1][1]), "adjusted": adjusted, "patterns": _pattern_list(hits)}
+    return {"date": days[-1][0], "universe": len(days[-1][1]), "adjusted": adjusted, "patterns": pattern_list(hits)}
 
 
 def market_scan(now: Optional[datetime] = None) -> Dict[str, Any]:

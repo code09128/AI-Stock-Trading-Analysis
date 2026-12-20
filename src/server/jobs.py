@@ -16,7 +16,7 @@ from src.ai import ai_client
 
 JOB_PATHS = {"/api/mod4/risk", "/api/mod5/coach", "/api/mod3/backtest", "/api/mod3/portfolio", "/api/mod3/optimize",
              "/api/savings/dividends", "/api/savings/portfolio", "/api/dividends",
-             "/api/patterns/market", "/api/patterns/symbols"}
+             "/api/patterns/market", "/api/patterns/us_market", "/api/patterns/symbols"}
 KEEP_SEC = 600
 MAX_WAIT_SEC = 2.0  # 每次查詢最多在伺服器端等幾秒（工作提早完成就提早回）
 

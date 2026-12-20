@@ -109,6 +109,8 @@ function pollEvery(fn, ms) {
 
 // 慢的分析（組合風控、回測、配息…）改用伺服器的背景工作：送出後反覆查結果（每次伺服器最多等 2 秒），
 // 不會一個請求佔住瀏覽器連線半分鐘；同樣的請求正在跑時伺服器直接共用。回傳值跟 fetch(...).json() 一樣
+// 線上更新會立刻換掉畫面，但後端的 API 清單要重開程式才會換新：這段期間新功能會被回「沒有這個 API」
+const RESTART_HINT = '程式已更新但還沒重新啟動，請選「結束程式」（不是縮到系統匣）後重新開啟';
 const JOB_LIMIT_MS = 300000; // 跟原本慢請求的等待上限（240 秒）差不多，AI 交易檢討也夠
 async function postJob(path, payload) {
   const post = (url, body) =>
@@ -119,7 +121,7 @@ async function postJob(path, payload) {
     }).then((r) => r.json());
   const started = performance.now();
   const job = await post('/api/jobs/start', { path, payload });
-  if (job.error) return job;
+  if (job.error) return /沒有這個 API|不支援背景工作/.test(job.error) ? { error: RESTART_HINT } : job;
   for (;;) {
     if (performance.now() - started > JOB_LIMIT_MS) {
       return { error: `等待超過 ${JOB_LIMIT_MS / 1000} 秒還沒算完（資料來源可能卡住），請稍後再試` };
@@ -317,4 +319,4 @@ function ZoomSettings() {
   );
 }
 
-export { askClose, setDesktopHidden, pageAway, pollEvery, postJob, ZoomControl, ZoomSettings };
+export { askClose, setDesktopHidden, pageAway, pollEvery, postJob, RESTART_HINT, ZoomControl, ZoomSettings };
