@@ -110,6 +110,9 @@ function buildExportReport({ health, m1Data, m2Data, m3Data, m4Data, m5Data, m5S
       : '（尚未計算）',
     '',
     '## 交易檢討',
+    report.journal_coach?.statistics?.total_trades
+      ? `- 已平倉 ${report.journal_coach.statistics.total_trades} 筆、勝率 ${report.journal_coach.statistics.win_rate_pct}%、賺賠比 ${report.journal_coach.statistics.payoff_ratio}、每筆期望值 ${report.journal_coach.statistics.expectancy ?? '--'} ${report.journal_coach.statistics.amount_currency || ''}`
+      : '',
     report.journal_coach
       ? (report.journal_coach.rules || [])
           .map(

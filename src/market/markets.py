@@ -21,7 +21,7 @@ MARKETS: Dict[str, Dict[str, Any]] = {
            "sessions": [("09:00", "15:30")], "index": "^KS11"},
     "CN": {"name": "陸股", "suffixes": (".SS", ".SZ"), "currency": "CNY", "tz": "Asia/Shanghai",
            "sessions": [("09:30", "11:30"), ("13:00", "15:00")], "index": "000001.SS"},
-    "UK": {"name": "英股", "suffixes": (".L",), "currency": "GBP", "tz": "Europe/London",
+    "UK": {"name": "英股", "suffixes": (".L",), "currency": "GBp", "tz": "Europe/London",
            "sessions": [("08:00", "16:30")], "index": "^FTSE"},
     "DE": {"name": "德股", "suffixes": (".DE", ".F"), "currency": "EUR", "tz": "Europe/Berlin",
            "sessions": [("09:00", "17:30")], "index": "^GDAXI"},

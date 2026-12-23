@@ -8,7 +8,8 @@ from src.market.bar import Bar
 
 from src.backtest.backtest_engine import BacktestEngine, SIZING_MODES
 from src.backtest import backtest_analysis, chip_features, custom_rules, live_signals, pine_export, portfolio_mix, strategies, validation
-from src.market import markets, trade_rules
+from src.market import fx, markets, trade_rules
+from src.market.data_adapter import DualMarketDataAdapter
 from src.market.market_rules import tw_sell_tax_rate
 from src.server.params import arg_num, arg_ticker
 
@@ -334,8 +335,20 @@ class BacktestHandlers:
         if not isinstance(legs_in, list) or not 2 <= len(legs_in) <= 8:
             raise ValueError("策略組合需要 2～8 支（每支＝一個標的＋一支策略）")
 
+        def capital_of(target: Any) -> Dict[str, Any]:
+            """表單本金的幣別（capital_currency）和這支標的不同時，換成標的的幣別再回測。"""
+            src = str(payload.get("capital_currency") or "")
+            cur = DualMarketDataAdapter.normalize_symbol(str(target or ""))["currency"]
+            if not src or src == cur:
+                return {}
+            rate_from, rate_to = fx.rate_to_twd(src)["rate"], fx.rate_to_twd(cur)["rate"]
+            if not rate_from or not rate_to:
+                raise ValueError(f"取不到 {src} 兌 {cur} 的匯率，無法換算 {target} 的本金，請稍後再試")
+            amount = arg_num(payload, "initial_capital", 1000000, "初始本金", lo=1)
+            return {"initial_capital": max(1, round(amount * rate_from / rate_to))}
+
         def run(leg: Dict[str, Any]) -> Dict[str, Any]:
-            c = self._prepare({**payload, "target_asset": leg.get("target_asset"), "strategy": leg.get("strategy"),
+            c = self._prepare({**payload, **capital_of(leg.get("target_asset")), "target_asset": leg.get("target_asset"), "strategy": leg.get("strategy"),
                                "params": leg.get("params") or {}, "custom": leg.get("custom")})
             eng = BacktestEngine(market=c["market"], initial_capital=c["initial_capital"],
                                  commission_discount=c["commission_discount"], **c["engine_kw"])
@@ -343,7 +356,8 @@ class BacktestHandlers:
             label = f"{c['feed']['symbol']} {c['meta']['label']}"
             return {"label": label, "daily": eng.last_daily, "symbol": c["feed"]["symbol"],
                     "strategy": c["meta"]["label"], "params_text": backtest_analysis.params_text(c["strategy"], c["params"]),
-                    "trades": r["total_trades"], "warnings": c["warnings"]}
+                    "trades": r["total_trades"], "warnings": c["warnings"],
+                    "initial_capital": c["initial_capital"], "currency": c["feed"]["currency"]}
 
         with ThreadPoolExecutor(max_workers=4) as ex:
             legs = list(ex.map(run, legs_in))
@@ -351,7 +365,8 @@ class BacktestHandlers:
         if len(set(labels)) != len(labels):
             raise ValueError("有重複的「標的＋策略」組合，請換參數或刪掉重複的那支")
         out = portfolio_mix.analyze(legs)
-        out["leg_info"] = [{k: leg[k] for k in ("label", "symbol", "strategy", "params_text", "trades", "warnings")}
+        out["leg_info"] = [{k: leg[k] for k in ("label", "symbol", "strategy", "params_text", "trades", "warnings",
+                                                    "initial_capital", "currency")}
                            for leg in legs]
         return out
 

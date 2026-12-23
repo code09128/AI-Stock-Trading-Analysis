@@ -5,7 +5,7 @@ import { AiExplain, explainKey, myPosition, setExplainQuestion } from '../ai_sto
 import { DEFAULT_HOLDINGS } from '../config';
 import { cachedJson } from '../fetch_cache';
 import { usePortfolio } from '../portfolio_store';
-import { baseCode } from '../ui';
+import { baseCode, curUnit, currencyOf } from '../ui';
 
 const { useState, useEffect } = React;
 
@@ -136,7 +136,7 @@ function AiDrawer({ q, open, task, setTask, onClose, m1Data, m2Data, digest, onR
             facts: {
               代號: String(pos.代號),
               持有股數: `${pos.股數} 股`,
-              平均成本: String(pos.平均成本),
+              平均成本: `${pos.平均成本} ${curUnit(pos.幣別)}`,
               ...(pos.目前損益率 != null ? { 目前損益率: `${pos.目前損益率 > 0 ? '+' : ''}${pos.目前損益率}%` } : {}),
             },
             why: '',
@@ -478,7 +478,7 @@ function buildModSections(mod: string, m3Data: any, m4Data: any, m5Data: any) {
               平倉筆數: `${stats.total_trades ?? 0} 筆`,
               勝率: `${stats.win_rate_pct ?? 0}%`,
               賺賠比: String(stats.payoff_ratio ?? '—'),
-              單筆期望值: `${stats.expectancy ?? 0} 元`,
+              單筆期望值: `${stats.expectancy ?? '—'} ${curUnit(stats.amount_currency)}${stats.amount_converted ? '（台美股混合，已換台幣）' : ''}`,
               賣飛率: `${stats.sold_too_early_ratio_pct ?? 0}%`,
             }
           : {},
@@ -592,7 +592,8 @@ function ModAiDrawer({
         ? {
             statistics: m5Data.statistics,
             closed_trades_used: m5Data.closed_trades_used,
-            entries_used: m5Data.entries_used,
+            // 每筆標上幣別，AI 才不會把美元損益當台幣
+            entries_used: m5Data.entries_used?.map((e: any) => ({ ...e, 幣別: currencyOf(e.symbol) })),
             open_positions: m5Data.open_positions,
           }
         : {}),

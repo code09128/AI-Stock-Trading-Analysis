@@ -1,4 +1,5 @@
 import { bus } from './bus';
+import { capitalText, convertCapital } from './capital_fx';
 import { notifySaved, userDataReady } from './sync_store';
 import { DEFAULT_BACKTEST, DEFAULT_HOLDINGS, DEFAULT_JOURNAL, NAV_ITEMS, NEWS_PRESETS, NavIcon } from './config';
 import { Mod1Panel } from './panels/technical';
@@ -8,7 +9,7 @@ import { Mod3Panel } from './panels/backtest';
 import { Mod4Panel } from './panels/portfolio';
 import { Mod5Panel } from './panels/journal';
 import { SelfTestPanel } from './panels/selftest';
-import { feeDiscount, marketOf, readLS, writeLS, marketSessionOpen } from './ui';
+import { currencyOf, feeDiscount, marketOf, normSym, readLS, writeLS, marketSessionOpen } from './ui';
 import { logEvent } from './activity_log';
 import { activeProfile, cleanProfile, loadAI, useAISettings } from './ai_store';
 import { loadPortfolio, saveRules, setJournal } from './portfolio_store';
@@ -488,9 +489,10 @@ function App() {
     }
   }, [pendingRun3, runMod3]);
 
+  // converted：本金換成新標的幣別後的數字（取不到匯率為 null，保留原數字）
   // 根據代號整理回測連動參數（帶入技術分析停損 %、持股成本／市值、美股自動換非台股限定策略）
   const buildBacktestFormPatch = useCallback(
-    (symbol, prevForm) => {
+    (symbol, prevForm, converted = null) => {
       const bare = String(symbol || '')
         .trim()
         .toUpperCase()
@@ -528,10 +530,8 @@ function App() {
       let nextCap = prevForm.initial_capital;
       if (heldVal >= 1000) {
         nextCap = heldVal;
-      } else if (isUS && prevForm.initial_capital === 1000000) {
-        nextCap = 10000;
-      } else if (!isUS && prevForm.initial_capital === 10000) {
-        nextCap = 1000000;
+      } else if (converted != null) {
+        nextCap = converted;
       }
 
       return {
@@ -546,15 +546,29 @@ function App() {
     [m1Data],
   );
 
+  // 換回測標的：先把本金換成新標的的幣別，再帶入表單並執行；連續點多檔時只採用最後一檔
+  const btSymbolReq = useRef(0);
+  const applyBacktestSymbol = async (sym) => {
+    btSymbolReq.current += 1;
+    const req = btSymbolReq.current;
+    const from = currencyOf(normSym(m3Form.target_asset || '2330'));
+    const to = currencyOf(normSym(sym));
+    const before = Number(m3Form.initial_capital);
+    const converted = await convertCapital(before, from, to);
+    if (req !== btSymbolReq.current) return;
+    if (converted == null) showToast(capitalText(before, from, null, to));
+    setM3Form((f) => buildBacktestFormPatch(sym, f, converted));
+    setPendingRun3(true);
+  };
+
   // 技術分析 / 我的持股 → 策略回測：帶入同一檔、停損參考與持股本金
   const backtestThis = (symbol) => {
     const bare = String(symbol || '')
       .trim()
       .toUpperCase()
       .replace(/\.(TW|TWO)$/i, '');
-    setM3Form((f) => buildBacktestFormPatch(bare, f));
     setActiveTab('mod3');
-    setPendingRun3(true);
+    applyBacktestSymbol(bare);
     showToast(`已帶入 ${bare} 到策略回測（同步技術停損與部位設定）`);
   };
 
@@ -659,8 +673,7 @@ function App() {
         .toUpperCase()
         .replace(/\.(TW|TWO)$/i, '');
       if (activeSym && (curAsset === '2330' || !m3Data) && activeSym !== curAsset) {
-        setM3Form((f) => buildBacktestFormPatch(activeSym, f));
-        setPendingRun3(true);
+        applyBacktestSymbol(activeSym);
         return;
       }
       if (!m3Data) runMod3();

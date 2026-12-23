@@ -8,7 +8,7 @@
 5. 制定 3 條具體量化個人化交易守則
 """
 
-from typing import List, Dict, Any
+from typing import List, Dict, Any, Optional, Tuple
 from dataclasses import dataclass
 
 @dataclass
@@ -25,10 +25,31 @@ class JournalEntry:
     holding_days: int
     post_exit_5d_high: float  # 出場後 5 日最高價
     emotion_score: int = 0    # 1~10 情緒/煎熬分數（>=8 視為死抱未停損的訊號），選填
+    currency: str = "TWD"     # 價格與損益的計價幣別
+    fx_rate: Optional[float] = 1.0  # 1 單位計價幣別＝幾台幣；取不到為 None（只有混合幣別時會用到）
 
 class JournalCoach:
     def __init__(self, entries: List[JournalEntry]):
         self.entries = entries
+        # 金額統計的幣別：全部同一種幣別就用原幣；混合時一律換成台幣，不同幣別不能直接相加
+        currencies = {e.currency for e in entries}
+        self.mixed = len(currencies) > 1
+        self.amount_currency = "TWD" if self.mixed or not currencies else currencies.pop()
+
+    def _amount(self, e: JournalEntry) -> Optional[float]:
+        """這筆損益換成統計用的幣別；混合幣別又取不到匯率時回 None（不計入金額統計）。"""
+        if not self.mixed:
+            return e.pnl_amount
+        return e.pnl_amount * e.fx_rate if e.fx_rate else None
+
+    @staticmethod
+    def _size_ratio(prev: JournalEntry, curr: JournalEntry) -> Optional[Tuple[float, str]]:
+        """下一筆部位是上一筆的幾倍，以及比較的單位。同幣別比股數；不同幣別股數沒有可比性，改比換成台幣的買進金額。"""
+        if prev.currency == curr.currency:
+            return (curr.shares / prev.shares, "股數") if prev.shares > 0 else None
+        base = prev.entry_price * prev.shares * (prev.fx_rate or 0)
+        now = curr.entry_price * curr.shares * (curr.fx_rate or 0)
+        return (now / base, "台幣金額") if base > 0 and now > 0 else None
 
     def compute_statistics(self) -> Dict[str, Any]:
         """統計勝率、賺賠比、賣飛率與連虧放大行為"""
@@ -40,8 +61,12 @@ class JournalCoach:
         losses = [e for e in self.entries if e.pnl_amount < 0]
 
         win_rate = round((len(wins) / n) * 100, 2)
-        avg_win = sum(e.pnl_amount for e in wins) / len(wins) if wins else 0.0
-        avg_loss = abs(sum(e.pnl_amount for e in losses) / len(losses)) if losses else 0.0
+        amounts = [a for a in map(self._amount, self.entries) if a is not None]
+        win_amounts = [a for a in amounts if a > 0]
+        loss_amounts = [a for a in amounts if a < 0]
+        excluded = [e.trade_id for e in self.entries if self._amount(e) is None]
+        avg_win = sum(win_amounts) / len(win_amounts) if win_amounts else 0.0
+        avg_loss = abs(sum(loss_amounts) / len(loss_amounts)) if loss_amounts else 0.0
 
         payoff_ratio = round(avg_win / avg_loss, 2) if avg_loss > 0 else 999.0
 
@@ -66,7 +91,10 @@ class JournalCoach:
             "avg_win_amount": round(avg_win, 2),
             "avg_loss_amount": round(avg_loss, 2),
             "payoff_ratio": payoff_ratio,
-            "expectancy": round(sum(e.pnl_amount for e in self.entries) / n, 2),  # 平均每筆淨損益（元）
+            "expectancy": round(sum(amounts) / len(amounts), 2) if amounts else None,  # 平均每筆淨損益（amount_currency）
+            "amount_currency": self.amount_currency,  # 上面金額的幣別
+            "amount_converted": self.mixed,  # True＝有多種幣別，已用目前匯率換成台幣
+            "amount_excluded_trade_ids": excluded,  # 取不到匯率、沒有計入金額統計的交易
             "sold_too_early_ratio_pct": round(len(early_exits) / len(wins) * 100, 1) if wins else 0.0,
             "early_exits_count": len(early_exits),
             "early_exits_detail": early_exits
@@ -76,7 +104,7 @@ class JournalCoach:
         """
         行為偏誤映射：
         1. 處置效應 (Disposition Effect)：平均獲利 < 3% 且平均虧損 > 8%，或單筆虧損抱超過 10 天死抱凹單
-        2. 報復性交易 (Revenge Trading)：在虧損後下一筆交易部位 (shares) 暴增 >= 2 倍
+        2. 報復性交易 (Revenge Trading)：在虧損後下一筆交易部位 (shares) 暴增 >= 2 倍；兩筆幣別不同時改比台幣金額
         """
         biases = []
 
@@ -99,14 +127,15 @@ class JournalCoach:
         for i in range(1, len(self.entries)):
             prev = self.entries[i - 1]
             curr = self.entries[i]
-            if prev.pnl_amount < 0 and curr.shares >= prev.shares * 2:
+            size = self._size_ratio(prev, curr)
+            if prev.pnl_amount < 0 and size and size[0] >= 2:
                 revenge_trades.append(curr.trade_id)
 
         if revenge_trades:
             biases.append({
                 "bias_name": "報復性翻倍交易 (Revenge Trading)",
                 "evidence_trade_ids": revenge_trades,
-                "description": f"檢測到在交易 {', '.join(revenge_trades)} 中出現情緒化失控行為：在前一筆停損後，下一筆下單股數直接翻倍放大，大幅增加穿價斷頭風險。"
+                "description": f"檢測到在交易 {', '.join(revenge_trades)} 中出現情緒化失控行為：在前一筆停損後，下一筆部位直接放大到 2 倍以上，大幅增加穿價斷頭風險。"
             })
 
         return biases
@@ -123,13 +152,12 @@ class JournalCoach:
         return best
 
     def _max_size_jump_after_loss(self) -> Dict[str, Any]:
-        """虧損後下一筆股數放大最多的倍數與交易編號。"""
-        best = {"ratio": 0.0, "trade_id": None}
+        """虧損後下一筆部位放大最多的倍數、比較單位與交易編號。"""
+        best = {"ratio": 0.0, "trade_id": None, "unit": "股數"}
         for prev, curr in zip(self.entries, self.entries[1:]):
-            if prev.pnl_amount < 0 and prev.shares > 0:
-                r = curr.shares / prev.shares
-                if r > best["ratio"]:
-                    best = {"ratio": round(r, 2), "trade_id": curr.trade_id}
+            size = self._size_ratio(prev, curr)
+            if prev.pnl_amount < 0 and size and size[0] > best["ratio"]:
+                best = {"ratio": round(size[0], 2), "trade_id": curr.trade_id, "unit": size[1]}
         return best
 
     def formulate_personalized_rules(self, biases: List[Dict[str, Any]]) -> List[Dict[str, Any]]:
@@ -155,9 +183,10 @@ class JournalCoach:
             stop = 5.0
             stop_formula = "還沒有獲利交易可參考，先用常見的 5%"
         deep = [e for e in losses if abs(e.pnl_pct) > stop]
-        saved = sum(abs(e.pnl_amount) * (1 - stop / abs(e.pnl_pct)) for e in deep)
+        saved = sum(abs(self._amount(e) or 0) * (1 - stop / abs(e.pnl_pct)) for e in deep)
+        unit = "元" if self.amount_currency == "TWD" else self.amount_currency
         stop_evidence = (f"過去 {len(deep)} 筆虧損超過 {stop}%（{', '.join(e.trade_id for e in deep)}），"
-                         f"照這條停損約可少虧 {saved:,.0f} 元" if deep else
+                         f"照這條停損約可少虧 {saved:,.{0 if unit == '元' else 2}f} {unit}" if deep else
                          f"目前虧損都在 {stop}% 以內" if losses else "目前沒有虧損交易")
         if avg_loss_pct is not None:
             stop_evidence += f"；你的平均虧損是 {avg_loss_pct:.1f}%"
@@ -168,7 +197,7 @@ class JournalCoach:
         jump = self._max_size_jump_after_loss()
         cool_evidence = f"你最長連續虧損 {streak} 筆"
         if jump["trade_id"] and jump["ratio"] > 1:
-            cool_evidence += f"；虧損後下一筆股數最多放大到 {jump['ratio']:g} 倍（{jump['trade_id']}）"
+            cool_evidence += f"；虧損後下一筆{jump['unit']}最多放大到 {jump['ratio']:g} 倍（{jump['trade_id']}）"
 
         # 3. 鎖利
         early = []

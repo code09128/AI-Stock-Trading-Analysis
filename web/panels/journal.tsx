@@ -2,7 +2,7 @@
 import { bus } from '../bus';
 import { notifySaved, notifySavedLater } from '../sync_store';
 import { DEFAULT_JOURNAL } from '../config';
-import { Tip, colorOf } from '../ui';
+import { Tip, colorOf, curUnit, currencyOf, fmt } from '../ui';
 import { AiExplain } from '../ai_store';
 import { PCard, PageHead } from '../pages/card_box';
 import { TradeFlow } from '../pages/trade_flow';
@@ -179,7 +179,8 @@ function JournalHelp() {
           <ul className="list-disc pl-5 mt-1 space-y-0.5">
             <li><b>勝率</b>：賺錢的筆數 ÷ 總筆數。勝率高不一定賺錢，要和賺賠比一起看。</li>
             <li><b>賺賠比</b>：平均每筆賺的金額 ÷ 平均每筆賠的金額。大於 1 代表賺的時候比賠的時候多。</li>
-            <li><b>期望值</b>：平均每筆交易的淨損益（元）。長期為正才是會賺錢的做法。</li>
+            <li><b>期望值</b>：平均每筆交易的淨損益。長期為正才是會賺錢的做法。</li>
+            <li><b>幣別</b>：全部是同一種幣別時用原幣計算；台股、美股都有時，會先用目前匯率換成台幣再算賺賠比與期望值（不含買賣當時的匯差）。表格裡每筆仍是該檔的原幣。</li>
             <li>
               <b>賣飛率</b>：賺錢賣出後 5 個交易日內又漲超過 5% 的比例，用真實日 K 計算（表格的「出場後5日高點」）。
               太高代表常常抱不住贏家。
@@ -190,7 +191,7 @@ function JournalHelp() {
           <H>會抓哪些壞習慣</H>
           <ul className="list-disc pl-5 mt-1 space-y-0.5">
             <li><b>處置效應（凹單）</b>：虧損超過 10% 還抱著（持有 5 天以上，或情緒分數 8 分以上）。</li>
-            <li><b>報復性交易</b>：上一筆賠錢後，下一筆的股數直接放大到 2 倍以上。</li>
+            <li><b>報復性交易</b>：上一筆賠錢後，下一筆的股數直接放大到 2 倍以上（前後兩筆幣別不同時，改比換成台幣的買進金額）。</li>
           </ul>
           <p className="mt-1">每個偏誤都會標出是哪幾筆交易（例如 #03、#08），方便你回頭看當時的情況。</p>
         </div>
@@ -306,10 +307,11 @@ function JournalChartsRow({ m5Data, m5Entries: tableEntries }: { m5Data: any; m5
           <div className="rounded-xl bg-white/[0.025] border border-white/[0.06] p-3">
             <div className="text-slate-400 flex items-center gap-1">
               <span>單筆期望值 (Expectancy)</span>
-              <Tip text="平均每筆交易的淨損益（元）。大於 0 代表長期平均下來每筆是賺的。" />
+              <Tip text="平均每筆交易的淨損益。大於 0 代表長期平均下來每筆是賺的。只有一種幣別時用原幣；台股、美股都有時，先用目前匯率換成台幣再平均。" />
             </div>
             <div className={`mono text-lg font-extrabold mt-1 ${colorOf(m5Data.statistics?.expectancy)}`}>
-              {m5Data.statistics?.expectancy}
+              {m5Data.statistics?.expectancy == null ? '--' : fmt(m5Data.statistics.expectancy)}{' '}
+              <span className="text-xs font-semibold">{curUnit(m5Data.statistics?.amount_currency)}</span>
             </div>
           </div>
           <div className="rounded-xl bg-white/[0.025] border border-white/[0.06] p-3">
@@ -322,6 +324,20 @@ function JournalChartsRow({ m5Data, m5Entries: tableEntries }: { m5Data: any; m5
             </div>
           </div>
         </div>
+        {m5Data.statistics?.amount_converted && (
+          <div className="mt-2.5 text-[11px] text-slate-400 leading-relaxed">
+            有多種幣別，賺賠比與期望值已換成台幣計算（
+            {Object.entries(m5Data.statistics.amount_fx_rates || {})
+              .map(([c, r]) => `${c} ${r == null ? '取不到匯率' : fmt(r, 3)}`)
+              .join('、')}
+            ）
+            {m5Data.statistics.amount_excluded_trade_ids?.length > 0 &&
+              `；${m5Data.statistics.amount_excluded_trade_ids.join('、')} 沒有匯率，未計入金額`}
+            {m5Data.statistics.amount_fx_warning && (
+              <div className="text-amber-300">⚠️ {m5Data.statistics.amount_fx_warning}</div>
+            )}
+          </div>
+        )}
       </PCard>
 
       <PCard
@@ -471,7 +487,7 @@ function Mod5Panel({ ctx }) {
               span={6}
               title="偵測到之壞習慣與具體交割編號證據"
               sub="處置效應（凹單）／報復性交易"
-              tip={<Tip text="處置效應＝賠錢單抱著不停損（虧損 ≥10% 且持有 ≥5 天，或情緒分數 ≥8）；報復性交易＝虧損後下一筆部位放大 2 倍以上想翻本。後面的編號就是證據交易。" />}
+              tip={<Tip text="處置效應＝賠錢單抱著不停損（虧損 ≥10% 且持有 ≥5 天，或情緒分數 ≥8）；報復性交易＝虧損後下一筆部位放大 2 倍以上想翻本（同幣別比股數，不同幣別比換成台幣的金額）。後面的編號就是證據交易。" />}
             >
               {(m5Data.detected_biases || []).map((b: any) => (
                 <div
@@ -696,6 +712,7 @@ function Mod5Panel({ ctx }) {
                     </td>
                     <td className={`py-1.5 px-1.5 font-bold ${colorOf(en.net_pnl)}`}>
                       {en.net_pnl}
+                      {en.net_pnl != null && <span className="ml-1 text-[10px] font-normal text-slate-400">{curUnit(currencyOf(en.symbol))}</span>}
                     </td>
                     <td className="py-1.5 px-1.5">
                       <input
@@ -795,7 +812,7 @@ function Mod5Panel({ ctx }) {
                         {o.price_date && <span className="text-slate-500">（{o.price_date}）</span>}
                       </td>
                       <td className={`py-1.5 px-2 ${colorOf(o.net_pnl)}`}>
-                        {o.net_pnl != null ? Number(o.net_pnl).toLocaleString() : '--'}
+                        {o.net_pnl != null ? `${Number(o.net_pnl).toLocaleString()} ${curUnit(o.currency || currencyOf(o.symbol))}` : '--'}
                       </td>
                       <td className={`py-1.5 px-2 ${colorOf(o.return_pct)}`}>
                         {o.return_pct != null ? `${o.return_pct}%` : '--'}

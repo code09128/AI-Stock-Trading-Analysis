@@ -2,7 +2,7 @@
 // 持股清單（分析、回測、帶入加碼／賣出委託、移除）、新增與 CSV 匯入、送去組合風控
 import { bus } from '../bus';
 import { notifySaved, notifySavedLater } from '../sync_store';
-import { Tip, baseCode, colorOf, currencyOf, fmt, isTW, localDate, marketOf, normSym, readLS, signed, writeLS } from '../ui';
+import { Tip, baseCode, colorOf, curUnit, currencyOf, fmt, isTW, localDate, marketOf, normSym, readLS, signed, writeLS } from '../ui';
 import { logHoldingBuys, logHoldingRemoval, setHoldings as TA_setHoldings } from '../portfolio_store';
 import { Row } from './watch_parts';
 import { Donut, topSlices } from './mini_charts';
@@ -348,7 +348,7 @@ function HoldingsPanel({
           <div className="rounded-xl border border-slate-700 bg-slate-950/70 p-3 text-xs mono space-y-0.5">
             <div className="flex justify-between">
               <span className="text-slate-400">
-                總成本
+                總成本（台幣）
                 <Tip text="各檔「成本價 × 股數」加總。銀行／券商的「投資金額」常是扣款金額加總、不含手續費，若你的成本價含手續費會略高。要完全一致可把成本價改成「投資金額 ÷ 股數」。" />
               </span>
               <span className="text-slate-200">{fmt(holdTotals.cost, 0)}</span>
@@ -359,14 +359,14 @@ function HoldingsPanel({
                 acctCash,
                 setAcctCash,
                 '例如 3595',
-                '帳戶裡還沒買成股票的現金（銀行「投資組合內容」最下面的「現金」）。會加進總資產。',
+                '帳戶裡還沒買成股票的現金（銀行「投資組合內容」最下面的「現金」）。會加進總資產。請填台幣，外幣現金先換成台幣。',
               ],
               [
                 '投資金額',
                 invested,
                 setInvested,
                 '例如 123500',
-                '你實際投入（扣款）的總金額。填了就用銀行的算法：損益＝(持股市值＋帳戶現金) − 投資金額。',
+                '你實際投入（扣款）的總金額（台幣）。填了就用銀行的算法：損益＝(持股市值＋帳戶現金) − 投資金額。',
               ],
               [
                 '已領現金配息',
@@ -513,9 +513,9 @@ function HoldingsPanel({
             },
           }}
           actionBelow
-          sub={`${r.broker ? `【${r.broker}】` : ''}${Number.isInteger(r.shares) ? fmt(r.shares, 0) : fmt(r.shares, 4)} 股・成本 ${fmt(r.cost)}・${
-            signed(r.pnlPct, 2, '%')
-          }`}
+          sub={`${r.broker ? `【${r.broker}】` : ''}${Number.isInteger(r.shares) ? fmt(r.shares, 0) : fmt(r.shares, 4)} 股・${
+            signed(r.pnlPct, 2, '%') // 放在成本前面：手機寬度不夠時，被截掉的是成本
+          }・成本 ${fmt(r.cost)}${r.currency === 'TWD' ? '' : ` ${r.currency}`}`}
           action={
             <span className="flex items-center gap-1">
               <button
@@ -603,7 +603,7 @@ function HoldingsPanel({
         <div className="rounded-xl border border-slate-800 p-3 space-y-2.5 bg-slate-900/50">
           <div className="flex items-center justify-between text-xs font-semibold text-slate-300">
             <span>新增 / 累加持股部位</span>
-            <Tip text="成本價＝每股買進價格。若在不同券商持有同一標的，可填寫「券商」獨立分開管理；若未填或同券商，系統會自動加權平均累加股數與成本。" />
+            <Tip text="成本價＝每股買進價格，用該檔的計價幣別填（台股填台幣、美股填美元），總額會自動用匯率換成台幣。若在不同券商持有同一標的，可填寫「券商」獨立分開管理；若未填或同券商，系統會自動加權平均累加股數與成本。" />
           </div>
           <div className="grid grid-cols-2 gap-2 text-xs">
             <label className="block text-[11px] text-slate-400">
@@ -640,7 +640,7 @@ function HoldingsPanel({
               />
             </label>
             <label className="block text-[11px] text-slate-400">
-              <span className="block mb-1">買進每股成本</span>
+              <span className="block mb-1">買進每股成本（{curUnit(currencyOf(normSym(holdForm.symbol || '') || '2330'))}）</span>
               <input
                 value={holdForm.cost || ''}
                 onChange={(e) => setHoldForm({ ...holdForm, cost: e.target.value })}

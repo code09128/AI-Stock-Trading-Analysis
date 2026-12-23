@@ -875,7 +875,7 @@ def personal_rules(profile: Dict[str, Any], stats: Dict[str, Any], biases: List[
         "全部用繁體中文，不要出現英文欄位名稱或程式寫法（例如 avg_win_amount、partial_close、&&）；"
         "condition 要寫成「下單前或持倉中當下就能判斷的情況」（例如虧損達幾 %、連續幾筆停損、股數超過幾倍），"
         "不要用勝率、賣飛比例這類整體統計當條件；"
-        "引用交易時請用資料中的交易編號（如 #03）。\n"
+        "引用交易時請用資料中的交易編號（如 #03）；引用金額時要寫出幣別（統計金額的幣別是 amount_currency）。\n"
         f"【資料】{data}\n"
         '回傳 JSON：{"rules": [{"rule_name": "...", "condition": "...", "action": "...", '
         '"target_bias": "...", "evidence": "引用的交易編號或統計"}]}'

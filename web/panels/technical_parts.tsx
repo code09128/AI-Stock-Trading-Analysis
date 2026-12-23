@@ -294,7 +294,7 @@ function MyPositionCard({ m1Data, onAnalyze }) {
             <div className="text-slate-400 font-sans">持有 / 成本</div>
             <div className="text-white">
               {Number.isInteger(h.shares) ? fmt(h.shares, 0) : fmt(h.shares, 4)} 股 @{' '}
-              {fmt(h.cost)}
+              {fmt(h.cost)} {cur}
             </div>
           </div>
           <div>
@@ -310,7 +310,7 @@ function MyPositionCard({ m1Data, onAnalyze }) {
               {(isSell ? d.entry_price : d.stop_loss_price) ?? '--'}
             </div>
             <div className={colorOf(pnlAt(isSell ? d.entry_price : d.stop_loss_price))}>
-              {fmt(pnlAt(isSell ? d.entry_price : d.stop_loss_price), 0)}（
+              {fmt(pnlAt(isSell ? d.entry_price : d.stop_loss_price), 0)} {cur}（
               {fmt(pctAt(isSell ? d.entry_price : d.stop_loss_price))}%）
             </div>
           </div>
@@ -319,7 +319,7 @@ function MyPositionCard({ m1Data, onAnalyze }) {
               {isSell ? '若續抱跌到下檔' : '若漲到目標'} {d.take_profit_target ?? '--'}
             </div>
             <div className={colorOf(pnlAt(d.take_profit_target))}>
-              {fmt(pnlAt(d.take_profit_target), 0)}（{fmt(pctAt(d.take_profit_target))}%）
+              {fmt(pnlAt(d.take_profit_target), 0)} {cur}（{fmt(pctAt(d.take_profit_target))}%）
             </div>
           </div>
           <div className="col-span-2 md:col-span-4 font-sans text-slate-300 flex flex-wrap items-center gap-2">

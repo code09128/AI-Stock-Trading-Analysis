@@ -1,6 +1,6 @@
 // 全系統共用的 AI 設定與「AI 解讀」元件。設定存在瀏覽器 localStorage，每次呼叫時帶給本機伺服器，伺服器不保存金鑰。
 import { bus } from './bus';
-import { Tip, baseCode, normSym, readLS, writeLS } from './ui';
+import { Tip, baseCode, curUnit, currencyOf, normSym, readLS, writeLS } from './ui';
 import { Markdown } from './markdown';
 import { usePortfolio } from './portfolio_store';
 
@@ -262,6 +262,7 @@ function myPosition(module, d, holdings) {
     代號: h.symbol,
     股數: h.shares,
     平均成本: h.cost,
+    幣別: currencyOf(h.symbol),
     目前損益率: pnl,
     建立日期: h.opened || null,
   };
@@ -274,7 +275,7 @@ function suggestQuestions(module, d, pos) {
     const lv = d?.scenarios?.levels || {};
     return [
       pos
-        ? `我持有 ${f(pos.股數)} 股、成本 ${f(pos.平均成本)}，現在該續抱、加碼還是減碼？停損設哪裡？`
+        ? `我持有 ${f(pos.股數)} 股、成本 ${f(pos.平均成本)} ${curUnit(pos.幣別)}，現在該續抱、加碼還是減碼？停損設哪裡？`
         : '我還沒持有，現在適合進場嗎？請給進場區、停損和目標價。',
       lv.S1 && `如果收盤跌破 ${lv.S1}，我該怎麼處理？`,
       lv.R1 && `要突破 ${lv.R1} 需要什麼條件才算有效？`,
@@ -286,7 +287,7 @@ function suggestQuestions(module, d, pos) {
     const etf = /ETF|債/.test(d?.label || '');
     return [
       pos &&
-      `我持有成本 ${f(pos.平均成本)}（目前 ${f(pos.目前損益率)}%），以現在的評價還值得續抱嗎？`,
+      `我持有成本 ${f(pos.平均成本)} ${curUnit(pos.幣別)}（目前 ${f(pos.目前損益率)}%），以現在的評價還值得續抱嗎？`,
       etf
         ? '這檔適合放在投資組合的什麼角色？配息穩定嗎？'
         : '以目前估值，適合長期存股還是波段操作？',
@@ -300,7 +301,7 @@ function suggestQuestions(module, d, pos) {
     return [
       '這則消息明天開盤該追價、等回測，還是先不碰？',
       pos
-        ? `我已經持有（成本 ${f(pos.平均成本)}），這則消息要減碼還是續抱？`
+        ? `我已經持有（成本 ${f(pos.平均成本)} ${curUnit(pos.幣別)}），這則消息要減碼還是續抱？`
         : '如果要因這則消息進場，停損該設哪裡？',
       '市場已經提前反映多少了？還有沒有預期差？',
       '這則消息的影響偏短線還是會影響長期獲利？',
@@ -553,7 +554,7 @@ function AiExplain({ module, data, title = 'AI 解讀', provenance = [], drawer 
           )}
           {pos && (
             <div className="text-[11px] text-emerald-300">
-              ✅ 你持有這檔（{pos.股數} 股、成本 {pos.平均成本}
+              ✅ 你持有這檔（{pos.股數} 股、成本 {pos.平均成本} {curUnit(pos.幣別)}
               {pos.目前損益率 != null
                 ? `、目前 ${pos.目前損益率 > 0 ? '+' : ''}${pos.目前損益率}%`
                 : ''}

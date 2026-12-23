@@ -65,6 +65,7 @@ import './pages/guide';
 import './boot_loader';
 import './desktop_bridge';
 import './fetch_cache';
+import './capital_fx';
 import './export_report';
 import './app';
 

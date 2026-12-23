@@ -9,6 +9,7 @@ import { PortfolioPanel } from './backtest_portfolio';
 import { CustomPanel, customStrategies } from './backtest_custom';
 import { Tip, baseCode, colorOf, currencyOf, fmt, normSym, setFeeDiscount } from '../ui';
 import { AiExplain } from '../ai_store';
+import { capitalText, convertCapital, warmRates } from '../capital_fx';
 import { PCard, PageHead } from '../pages/card_box';
 import { TradeFlow } from '../pages/trade_flow';
 import { Donut, topSlices } from '../pages/mini_charts';
@@ -303,7 +304,7 @@ function BacktestForecastCard({ m3Data, m1Data }) {
             <div className="space-y-1 font-mono">
               <div className="text-slate-200">
                 持有 {Number.isInteger(totalShares) ? fmt(totalShares, 0) : fmt(totalShares, 4)}{' '}
-                股 @ 成本 {fmt(avgCost)}
+                股 @ 成本 {fmt(avgCost)} {ccy}
               </div>
               {projTarget != null && (
                 <div className="flex justify-between">
@@ -447,6 +448,22 @@ function Mod3Panel({ ctx }) {
   };
   const ccy = currencyOf(normSym(m3Form.target_asset || ''));
   const mode = m3Form.sizing_mode || 'percent';
+  // 代號欄打完離開時，標的幣別變了就把本金換過去；打字途中不換，不然每按一個字都會變
+  const focusCcy = React.useRef(null);
+  const onAssetBlur = async () => {
+    const from = focusCcy.current;
+    focusCcy.current = null;
+    if (!from || from === ccy || !String(m3Form.target_asset || '').trim()) return;
+    const before = Number(m3Form.initial_capital);
+    const asset = m3Form.target_asset;
+    const after = await convertCapital(before, from, ccy);
+    // 等匯率時使用者又改了標的或本金，就不要蓋掉
+    if (after != null)
+      setM3Form((f) =>
+        f.target_asset === asset && Number(f.initial_capital) === before ? { ...f, initial_capital: after } : f,
+      );
+    bus.toast?.(capitalText(before, from, after, ccy));
+  };
   const r = m3Data?.backtest_result;
   const trades = r?.trades || [];
   const winCount = Number(r?.winning_trades ?? trades.filter((t: any) => Number(t.return_pct) > 0).length);
@@ -535,7 +552,12 @@ function Mod3Panel({ ctx }) {
                   id="m3-asset"
                   type="text"
                   value={m3Form.target_asset}
+                  onFocus={() => {
+                    focusCcy.current = ccy;
+                    warmRates(ccy); // 先備好匯率：打完代號直接按「執行回測」時，本金來得及換好
+                  }}
                   onChange={(e) => set({ target_asset: e.target.value })}
+                  onBlur={onAssetBlur}
                   className={inputCls}
                 />
               </div>
@@ -578,7 +600,7 @@ function Mod3Panel({ ctx }) {
               <NumField
                 id="m3-cap"
                 label={`初始本金（${ccy}）`}
-                tip="本金幣別跟著標的：台股新台幣、美股美元、港股港幣、日股日圓、英股便士（GBp）…。例如回測 NVDA 填 1,000,000 代表 100 萬美元；想比照台幣 100 萬，請自行換算。"
+                tip="本金幣別跟著標的：台股新台幣、美股美元、港股港幣、日股日圓、英股便士（GBp）…。標的換成不同幣別時，本金會自動用目前匯率換過去（沒改過的預設值則換成 100 萬台幣／1 萬美元）。"
                 step="1000"
                 min="1"
                 value={m3Form.initial_capital}

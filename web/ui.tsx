@@ -55,6 +55,8 @@ const twSellTaxRate = (code) => {
   return 0.001;
 };
 const currencyOf = (sym) => MARKET_INFO[marketOf(sym)].currency;
+// 金額後面的單位：台幣寫「元」，其他寫幣別代碼（USD、HKD…）
+const curUnit = (cur) => (!cur || cur === 'TWD' ? '元' : cur);
 // 以代號第一段判斷，與後端 normalize_symbol 同一規則；港股補滿 4 位數（700.HK → 0700.HK）
 const normSym = (raw) => {
   const t = raw.trim().toUpperCase().split(/\s+/)[0] || '';
@@ -281,4 +283,4 @@ const SOURCE_LABELS = {
 };
 const sourceLabel = (code) => SOURCE_LABELS[code] || code || '--';
 
-export { shownQuote, TRIAL_TIP, marketSessionOpen, minutesIntoSession, sourceLabel, DEFAULT_WATCH, LS_WATCH, LS_CART, LS_TOUR, readLS, writeLS, isTW, MARKET_INFO, marketOf, tzOf, marketName, currencyOf, twSellTaxRate, normSym, baseCode, uniqueSymbols, fmt, signed, colorOf, twTick, isOnTick, twFee, feeDiscount, setFeeDiscount, intlFee, intlFeeCfg, setIntlFeeCfg, localDate, Tip, Stat };
+export { shownQuote, TRIAL_TIP, marketSessionOpen, minutesIntoSession, sourceLabel, DEFAULT_WATCH, LS_WATCH, LS_CART, LS_TOUR, readLS, writeLS, isTW, MARKET_INFO, marketOf, tzOf, marketName, currencyOf, curUnit, twSellTaxRate, normSym, baseCode, uniqueSymbols, fmt, signed, colorOf, twTick, isOnTick, twFee, feeDiscount, setFeeDiscount, intlFee, intlFeeCfg, setIntlFeeCfg, localDate, Tip, Stat };

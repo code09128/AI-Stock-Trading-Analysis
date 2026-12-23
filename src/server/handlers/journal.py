@@ -6,6 +6,8 @@ from datetime import datetime
 
 from src.journal.journal_coach import JournalCoach, JournalEntry
 from src.ai import ai_client
+from src.market import fx
+from src.market.data_adapter import DualMarketDataAdapter
 
 
 DATE_RE = re.compile(r"^\d{4}-\d{2}-\d{2}")
@@ -87,6 +89,21 @@ class JournalHandlers:
             emotion_score=int(g("emotion_score")),
         )
 
+    @staticmethod
+    def _attach_currency(entries: List[JournalEntry]) -> Dict[str, Dict[str, Any]]:
+        """依代號標上幣別；有兩種以上幣別時才查匯率（統計要換成台幣），回傳用到的匯率。
+        限制：幣別用市場預設，少數在倫敦掛牌、以美元或英鎊計價的標的會被當成便士；
+        匯率用目前的，不是成交當天的（交易紀錄沒有存），所以不含匯差。"""
+        for e in entries:
+            e.currency = DualMarketDataAdapter.normalize_symbol(e.symbol)["currency"] if e.symbol else "TWD"
+        currencies = {e.currency for e in entries}
+        if len(currencies) < 2:
+            return {}
+        rates = fx.rates_to_twd(sorted(currencies))
+        for e in entries:
+            e.fx_rate = rates[e.currency]["rate"]
+        return {c: r for c, r in rates.items() if c != "TWD"}
+
     def _open_positions(self, payload: Dict[str, Any], open_entries: List[Dict[str, Any]]) -> List[Dict[str, Any]]:
         """持有中的部位：交易紀錄裡標成持有中的，加上「我的持股」（前端一起送來），用最新收盤價算帳面損益。"""
         rows = [dict(e) for e in open_entries]
@@ -103,6 +120,7 @@ class JournalHandlers:
         for e in out:
             e.pop("high_5d_after_exit", None)  # 還沒賣，沒有「出場後」可言
             e["current_price"] = e.pop("exit_price", None)
+            e["currency"] = DualMarketDataAdapter.normalize_symbol(str(e.get("symbol") or ""))["currency"]
         return out
 
     def handle_mod5_coach(self, payload: Dict[str, Any]) -> Dict[str, Any]:
@@ -124,8 +142,12 @@ class JournalHandlers:
                 JournalEntry("#09", "NVDA", "21:30", "22:15", 125.0, 122.0, 600, -1800.0, -2.4, 1, 128.0),
             ]
 
+        fx_rates = self._attach_currency(entries)
         coach = JournalCoach(entries)
         stats = coach.compute_statistics()
+        if fx_rates:
+            stats["amount_fx_rates"] = {c: r["rate"] for c, r in fx_rates.items()}
+            stats["amount_fx_warning"] = "；".join(r["warning"] for r in fx_rates.values() if r.get("warning")) or None
         biases = coach.detect_behavioral_biases()
         rules = coach.formulate_personalized_rules(biases)
         rules_source = "依你的交易紀錄計算門檻的規則（未使用 AI；每條附計算方式）"

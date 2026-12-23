@@ -514,7 +514,7 @@ function Mod1Panel({ ctx }) {
             <div className="ta-card rounded-xl p-3.5">
               <div className="text-[11px] text-slate-400">
                 ATR (14) 波動值
-                <Tip text="ATR：近 14 天平均每天的真實波動幅度（價格單位）。例如 ATR 38 代表這檔平常一天大約會上下動 38 元，常用來設停損距離。量能比＝今日成交量 ÷ 近 20 日均量。" />
+                <Tip text="ATR：近 14 天平均每天的真實波動幅度（價格單位）。例如 ATR 38 代表這檔平常一天大約會上下動 38（單位同股價：台股是元、美股是美元），常用來設停損距離。量能比＝今日成交量 ÷ 近 20 日均量。" />
               </div>
               <div className="text-xl font-bold font-mono text-purple-300 mt-1">
                 {fmt2(m1Data.snapshot.indicators.ATR14)}

@@ -1,6 +1,6 @@
 // 看盤頁：個股／ETF 基本資料與配息（右側分頁）＋ 配息月曆（左側「我的持股・配息」檢視）
 import { cachedJson } from '../fetch_cache';
-import { Tip, baseCode, colorOf, fmt, localDate, signed } from '../ui';
+import { Tip, baseCode, colorOf, currencyOf, fmt, localDate, signed } from '../ui';
 import { AiExplain } from '../ai_store';
 import { postJob } from '../desktop_bridge';
 import { OwnershipCard } from './ownership_panel';
@@ -551,8 +551,8 @@ function DividendCalendar({ symbols, quotes, categories, selected, onSelect, hol
     const r = rows[baseCode(h.symbol)];
     const months = r?.months_last12 || [];
     if (!r?.ttm_cash || !months.length) continue;
-    const cur = quotes[baseCode(h.symbol)]?.currency;
-    const mult = !cur || cur === 'TWD' ? 1 : fx?.[cur];
+    const cur = quotes[baseCode(h.symbol)]?.currency || currencyOf(h.symbol); // 報價還沒到時依代號判斷，美股才不會被當成台幣
+    const mult = cur === 'TWD' ? 1 : fx?.[cur];
     if (mult == null) continue;
     for (const m of months) est[m - 1] += ((r.ttm_cash * h.shares) / months.length) * mult;
   }

@@ -1,6 +1,6 @@
 // 行情分頁幾張卡的內容：開高低量、委買委賣五檔、相關新聞、我的持股。
 // 數字都來自傳進來的真實資料；沒有資料就照實說，不用假資料補。
-import { Tip, baseCode, colorOf, currencyOf, fmt, marketName, twTick } from '../ui';
+import { Tip, baseCode, colorOf, curUnit, currencyOf, fmt, marketName, twTick } from '../ui';
 import { Donut, HBars, topSlices } from './mini_charts';
 
 const { useState } = React;
@@ -303,6 +303,7 @@ function HoldBody({ holdings, quotes, fx, selected, price, onPick, onSell }: { h
   const shares = mine.reduce((a, h) => a + h.shares, 0);
   const cost = mine.reduce((a, h) => a + h.cost * h.shares, 0);
   const pnl = price != null && cost ? price * shares - cost : null;
+  const unit = curUnit(quotes[baseCode(selected)]?.currency || currencyOf(selected)); // 這一檔的原幣
   const by = new Map<string, { value: number; pnl: number; market: string; symbol: string; name: string }>();
   let missing = 0;
   for (const h of holdings) {
@@ -327,10 +328,10 @@ function HoldBody({ holdings, quotes, fx, selected, price, onPick, onSell }: { h
       {mine.length ? (
         <div className="grid [grid-template-columns:repeat(auto-fit,minmax(120px,1fr))] gap-2">
           <Kv label="持有股數">{fmt(shares, Number.isInteger(shares) ? 0 : 4)}</Kv>
-          <Kv label="均價">{fmt(shares ? cost / shares : 0)}</Kv>
-          <Kv label="市值">{price == null ? '--' : fmt(price * shares, 0)}</Kv>
+          <Kv label="均價">{fmt(shares ? cost / shares : 0)} {unit}</Kv>
+          <Kv label="市值">{price == null ? '--' : `${fmt(price * shares, 0)} ${unit}`}</Kv>
           <Kv label="未實現損益" cls={colorOf(pnl)}>
-            {pnl == null ? '--' : `${pnl > 0 ? '+' : ''}${fmt(pnl, 0)}（${pnl > 0 ? '+' : ''}${fmt((pnl / cost) * 100)}%）`}
+            {pnl == null ? '--' : `${pnl > 0 ? '+' : ''}${fmt(pnl, 0)} ${unit}（${pnl > 0 ? '+' : ''}${fmt((pnl / cost) * 100)}%）`}
           </Kv>
           <button
             type="button"

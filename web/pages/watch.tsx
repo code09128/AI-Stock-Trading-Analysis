@@ -752,7 +752,8 @@ function WatchPage({ active = 'watch', goTab, techPanel, newsPanel, m1Ticker, m1
     orderIssues.push('提醒：台股實際不能交易小數股，這裡只是把持股裡的碎股記錄平倉');
   if (tw && order.lotType === 'ODD' && qtyNum >= 1000) orderIssues.push('零股需少於 1000 股');
   if (tw && priceNum > 0 && !isOnTick(priceNum, twTick(priceNum, etfFlag)))
-    orderIssues.push(`價格不符台股跳動檔位（此價位應為 ${twTick(priceNum, etfFlag)} 的倍數）`);
+    // 只提醒不擋：券商分批成交的均價不會剛好在檔位上，補記真實成交時要能照填
+    orderIssues.push(`提醒：價格不在台股跳動檔位（此價位應為 ${twTick(priceNum, etfFlag)} 的倍數）；填券商的成交均價可以照常成交，實際掛單則要改成檔位價`);
   if (tw && q?.limit_up && priceNum > q.limit_up) orderIssues.push(`高於漲停價 ${q.limit_up}`);
   if (tw && q?.limit_down && priceNum > 0 && priceNum < q.limit_down)
     orderIssues.push(`低於跌停價 ${q.limit_down}`);

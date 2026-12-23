@@ -4,7 +4,7 @@
 import { bus } from '../bus';
 import { orderLogRows, setOrders, usePortfolio } from '../portfolio_store';
 import { notifySaved } from '../sync_store';
-import { baseCode, colorOf, currencyOf, fmt, normSym, signed } from '../ui';
+import { baseCode, colorOf, curUnit, currencyOf, fmt, normSym, signed } from '../ui';
 import { PCard, PageHead } from './card_box';
 import { TradeFlow } from './trade_flow';
 import { openInWatch } from './watch';
@@ -120,14 +120,14 @@ function OrderLogPage() {
             <div key={c} className="bg-slate-950/70 border border-slate-800 rounded-xl px-3 py-2 space-y-1">
               <div className="font-semibold text-slate-200">{c}</div>
               <div className="text-slate-400">
-                買進 {t.nb} 筆・<span className="font-mono text-slate-200">{fmt(t.buy, 0)}</span>
+                買進 {t.nb} 筆・<span className="font-mono text-slate-200">{fmt(t.buy, c === 'TWD' ? 0 : 2)}</span>
               </div>
               <div className="text-slate-400">
-                賣出 {t.ns} 筆・<span className="font-mono text-slate-200">{fmt(t.sell, 0)}</span>
+                賣出 {t.ns} 筆・<span className="font-mono text-slate-200">{fmt(t.sell, c === 'TWD' ? 0 : 2)}</span>
               </div>
               <div className="text-slate-400">
-                已實現損益 <span className={`font-mono ${colorOf(t.pnl)}`}>{signed(t.pnl, 0)}</span>
-                ・手續費＋稅 <span className="font-mono text-slate-200">{fmt(t.fees, 0)}</span>
+                已實現損益 <span className={`font-mono ${colorOf(t.pnl)}`}>{signed(t.pnl, c === 'TWD' ? 0 : 2)}</span>
+                ・手續費＋稅 <span className="font-mono text-slate-200">{fmt(t.fees, c === 'TWD' ? 0 : 2)}</span>
               </div>
             </div>
           ))}
@@ -207,6 +207,8 @@ function OrderLogPage() {
                   {shown.map((r) => {
                     const amt = (Number(r.price) || 0) * (Number(r.shares) || 0);
                     const held = heldShares(r.symbol);
+                    const cur = currencyOf(normSym(String(r.symbol)));
+                    const d = cur === 'TWD' ? 0 : 2; // 美元等外幣金額小，保留到分
                     return (
                       <tr key={r.id} className="border-b border-slate-800/70 align-top">
                         <td className="py-1.5 pr-2 font-mono whitespace-nowrap">
@@ -243,8 +245,8 @@ function OrderLogPage() {
                         </td>
                         <td className="pr-2 text-right font-mono">{fmt(r.price, 2)}</td>
                         <td className="pr-2 text-right font-mono">{fmt(r.shares, Number.isInteger(Number(r.shares)) ? 0 : 4)}</td>
-                        <td className="pr-2 text-right font-mono">{fmt(amt, 0)}</td>
-                        <td className="pr-2 text-right font-mono">{fmt(r.fees, 0)}</td>
+                        <td className="pr-2 text-right font-mono">{fmt(amt, d)} <span className="text-[10px] text-slate-500">{curUnit(cur)}</span></td>
+                        <td className="pr-2 text-right font-mono">{fmt(r.fees, d)}</td>
                         <td className="pr-2">
                           {r.side === 'BUY' ? (
                             <span className="text-slate-400">
@@ -256,7 +258,7 @@ function OrderLogPage() {
                           ) : (
                             <span>
                               <span className={`font-mono ${colorOf(r.net_pnl)}`}>
-                                {signed(r.net_pnl, 0)}（{signed(r.return_pct, 2, '%')}）
+                                {signed(r.net_pnl, d)} {curUnit(cur)}（{signed(r.return_pct, 2, '%')}）
                               </span>
                               <span className="ml-1 text-slate-500">
                                 {tradeIds.has(r.trade_id) ? `交易紀錄 ${r.trade_id}` : `交易紀錄 ${r.trade_id} 已刪除`}

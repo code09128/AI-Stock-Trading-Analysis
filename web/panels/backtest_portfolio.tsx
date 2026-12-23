@@ -2,7 +2,7 @@
 import { bus } from '../bus';
 import { FALLBACK_CATALOG } from './backtest_parts';
 import { customStrategies } from './backtest_custom';
-import { Tip, readLS, uniqueSymbols, writeLS } from '../ui';
+import { Tip, currencyOf, fmt, normSym, readLS, uniqueSymbols, writeLS } from '../ui';
 import { loadPortfolio } from '../portfolio_store';
 import { postJob } from '../desktop_bridge';
 
@@ -80,6 +80,7 @@ function PortfolioPanel({ m3Form }) {
     try {
       const d = await postJob('/api/mod3/portfolio', {
         initial_capital: m3Form.initial_capital,
+        capital_currency: currencyOf(normSym(m3Form.target_asset || '2330')), // 每支標的由後端換成自己的幣別
         commission_discount: m3Form.commission_discount,
         period_years: m3Form.period_years,
         sizing_mode: m3Form.sizing_mode,
@@ -107,7 +108,7 @@ function PortfolioPanel({ m3Form }) {
       <div className="bg-slate-900 border border-slate-800 rounded-xl p-4 text-xs text-slate-300 space-y-3">
         <div>
           把 2～8 支「標的 × 策略」放在一起，用上方表單的
-          <b>期間、本金、部位、停損停利與大盤濾網</b>各自回測，
+          <b>期間、本金、部位、停損停利與大盤濾網</b>各自回測（本金會依每支標的的幣別換算），
           再用三種方法分配資金，看組合是否比單一策略更穩。
           <Tip text="等權重：每支分一樣多。波動率倒數：近期波動小的分多一點，讓每支的風險貢獻差不多。夏普值加權：近期「報酬÷波動」好的分多一點（容易追逐過去的贏家）。權重每月第一個交易日只用之前 120 天的資料重算，不偷看未來。相關係數越低（甚至負的），組合越能互相抵消波動。" />
         </div>
@@ -281,6 +282,7 @@ function PortfolioPanel({ m3Form }) {
                   <tr className="text-slate-400 font-sans border-b border-slate-800">
                     <th className="py-1 px-2">#</th>
                     <th className="py-1 px-2 font-sans">標的・策略</th>
+                    <th className="py-1 px-2 font-sans">本金</th>
                     <th className="py-1 px-2">年化</th>
                     <th className="py-1 px-2">波動</th>
                     <th className="py-1 px-2">夏普</th>
@@ -293,6 +295,9 @@ function PortfolioPanel({ m3Form }) {
                     <tr key={l.label}>
                       <td className="py-1 px-2 text-slate-500">{i + 1}</td>
                       <td className="py-1 px-2 font-sans text-slate-200">{l.label}</td>
+                      <td className="py-1 px-2">
+                        {fmt(data.leg_info[i].initial_capital, 0)} {data.leg_info[i].currency}
+                      </td>
                       <td className="py-1 px-2">{l.annual_return_pct}%</td>
                       <td className="py-1 px-2">{l.annual_vol_pct}%</td>
                       <td className="py-1 px-2">{l.sharpe ?? '--'}</td>

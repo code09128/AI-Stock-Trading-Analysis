@@ -13,6 +13,7 @@ type Row = {
   symbol: string;
   name?: string;
   market: string;
+  industry?: string | null; // 台股＝官方產業別，其他市場＝Yahoo 類股；拿不到為 null
   etf?: boolean;
   price: number;
   change_pct: number | null;
@@ -30,16 +31,20 @@ type Market = {
   adjusted: number;
   failed?: string[];
   warning: string | null;
+  industry_warning?: string | null;
   patterns: Pattern[];
   base: Stats;
   stats_note: string;
   source: string;
 };
-type Foreign = { error?: string; hits: Record<string, Row[]>; scanned: number; errors: { symbol: string; error: string }[]; skipped: number };
+type Foreign = { error?: string; hits: Record<string, Row[]>; scanned: number; errors: { symbol: string; error: string }[]; skipped: number; industry_warning?: string | null };
 type Scope = 'all' | 'us' | 'watch' | 'hold';
 type Progress = { done: number; total: number };
 
 const PAGE = 30;
+const TOP_INDUSTRIES = 8; // 產業最多三十多種，先列檔數多的幾種，其餘點「更多產業」才展開
+const NO_INDUSTRY = '未分類';
+const industryOf = (r: Row) => r.industry || NO_INDUSTRY;
 const MIN_SAMPLE = 100; // 歷史次數少於這個數就不給比例，避免把 4 次的結果當成規律
 const HORIZONS = ['5', '10', '20'];
 const SCOPES: [Scope, string][] = [
@@ -121,6 +126,45 @@ function StatsTable({ stats, base, note }: { stats: Stats; base: Stats; note: st
   );
 }
 
+// 目前型態的產業篩選：依檔數由多到少；選中的產業就算這個型態沒有，也留著並顯示 0，換型態時才知道自己還在篩選
+function IndustryChips({ rows, value, onPick }: { rows: Row[]; value: string; onPick: (v: string) => void }) {
+  const [more, setMore] = useState(false);
+  const count = new Map<string, number>();
+  for (const r of rows) count.set(industryOf(r), (count.get(industryOf(r)) || 0) + 1);
+  const list = [...count].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0], 'zh-TW'));
+  const shown = more ? list : list.slice(0, TOP_INDUSTRIES);
+  if (value && !shown.some(([k]) => k === value)) shown.push([value, count.get(value) || 0]);
+  const chip = (key: string, label: string, n: number) => (
+    <button
+      key={key || 'all'}
+      type="button"
+      aria-pressed={value === key}
+      onClick={() => onPick(value === key ? '' : key)}
+      className={`rounded-lg border px-2.5 py-1 text-xs cursor-pointer ${
+        value === key ? 'border-sky-400/60 bg-sky-500/15 text-sky-200' : 'border-white/10 bg-white/5 text-slate-300 hover:bg-white/10'
+      }`}
+    >
+      {label} <span className="mono text-slate-400">{n}</span>
+    </button>
+  );
+  return (
+    <fieldset className="m-0 flex min-w-0 flex-wrap gap-2 border-0 p-0" aria-label="依產業別篩選">
+      {chip('', '全部產業', rows.length)}
+      {shown.map(([k, n]) => chip(k, k, n))}
+      {list.length > TOP_INDUSTRIES && (
+        <button
+          type="button"
+          aria-expanded={more}
+          onClick={() => setMore(!more)}
+          className="rounded-lg border border-dashed border-white/15 px-2.5 py-1 text-xs text-slate-400 hover:text-slate-200 cursor-pointer"
+        >
+          {more ? '收起 ▴' : `更多產業（${list.length - TOP_INDUSTRIES}）▾`}
+        </button>
+      )}
+    </fieldset>
+  );
+}
+
 function PatternScreenerPage() {
   const { holdings } = usePortfolio();
   const [scope, setScope] = useState<Scope>('all');
@@ -131,6 +175,7 @@ function PatternScreenerPage() {
   const [errors, setErrors] = useState({ tw: '', us: '' });
   const [picked, setPicked] = useState('');
   const [limit, setLimit] = useState(PAGE);
+  const [industry, setIndustry] = useState(''); // 空字串＝全部；換型態時保留，方便看同一個產業在各型態有哪些股票
 
   // 台股、美股的結果與錯誤分開存，切換範圍時不會互相蓋掉
   const inUs = scope === 'us';
@@ -210,6 +255,8 @@ function PatternScreenerPage() {
     patterns.find((p) => p.id === picked) ||
     patterns.reduce<Pattern | undefined>((a, p) => (!a || p.count > a.count ? p : a), undefined);
 
+  const list = current ? current.rows.filter((r) => !industry || industryOf(r) === industry) : [];
+
   const pick = (id: string) => {
     setPicked(id);
     setLimit(PAGE);
@@ -266,6 +313,7 @@ function PatternScreenerPage() {
             onClick={() => {
               setScope(id);
               setLimit(PAGE);
+              setIndustry(''); // 台股和美股的產業名稱不同，換範圍就重選
             }}
             className={`rounded-xl border px-3 py-1.5 text-xs font-semibold cursor-pointer ${
               scope === id ? 'border-sky-400/60 bg-sky-500/15 text-sky-200' : 'border-white/10 bg-white/5 text-slate-300 hover:bg-white/10'
@@ -318,18 +366,34 @@ function PatternScreenerPage() {
           ))}
 
           {current && (
-            <PCard title={`${current.name}：${current.count} 檔`} sub="依成交金額排序，點一列看那一檔">
+            <PCard title={`${current.name}${industry ? `・${industry}` : ''}：${list.length} 檔`} sub="依成交金額排序，點一列看那一檔">
               <p className="m-0 text-xs leading-relaxed text-slate-300">
                 <b className="text-slate-100">採用的規則：</b>
                 {current.rule}
               </p>
+              {(current.rows.length > 0 || industry) && (
+                <IndustryChips
+                  rows={current.rows}
+                  value={industry}
+                  onPick={(v) => {
+                    setIndustry(v);
+                    setLimit(PAGE);
+                  }}
+                />
+              )}
+              {(data.industry_warning || foreign?.industry_warning) && (
+                <p className="m-0 text-xs text-amber-200">{data.industry_warning || foreign?.industry_warning}</p>
+              )}
+              {current.rows.length > 0 && !list.length && (
+                <p className="m-0 py-4 text-center text-xs text-slate-400">{industry}今天沒有股票符合這個型態，可以換別的型態或點「全部產業」。</p>
+              )}
               {!current.rows.length && (
                 <p className="m-0 py-4 text-center text-xs text-slate-400">
                   {scope === 'all' || inUs ? '這天沒有股票符合。條件較嚴的型態，有些日子一檔都沒有是正常的。' : '這個範圍裡今天沒有股票符合。'}
                 </p>
               )}
               <ul className="m-0 grid list-none gap-x-8 p-0 xl:grid-cols-2">
-                {current.rows.slice(0, limit).map((r) => (
+                {list.slice(0, limit).map((r) => (
                   <li key={`${r.market}-${r.symbol}`} className="border-t border-white/5">
                     <button
                       type="button"
@@ -341,7 +405,7 @@ function PatternScreenerPage() {
                         <span className="block text-[11.5px] text-slate-400">
                           {r.name ? `${r.symbol}・` : ''}
                           {r.market}
-                          {r.etf ? '・ETF' : ''}
+                          {r.industry ? `・${r.industry}` : r.etf ? '・ETF' : ''}
                           {r.date !== data.date ? `・${r.date}` : ''}
                         </span>
                       </span>
@@ -354,13 +418,13 @@ function PatternScreenerPage() {
                   </li>
                 ))}
               </ul>
-              {current.rows.length > limit && (
+              {list.length > limit && (
                 <button
                   type="button"
                   onClick={() => setLimit((n) => n + PAGE * 2)}
                   className="w-full rounded-xl border border-white/10 bg-white/5 py-2 text-xs font-semibold text-slate-200 hover:bg-white/10 cursor-pointer"
                 >
-                  顯示更多（還有 {current.rows.length - limit} 檔）
+                  顯示更多（還有 {list.length - limit} 檔）
                 </button>
               )}
             </PCard>
@@ -383,6 +447,10 @@ function PatternScreenerPage() {
             <ul className="m-0 space-y-1.5 pl-5 text-xs leading-relaxed text-slate-300">
               <li>來源：{data.source}。盤中不會變動。</li>
               {!!data.failed?.length && <li>這次查不到：{data.failed.join('、')}。</li>}
+              <li>
+                產業別：{inUs ? 'Yahoo 的 11 大類股（科技、金融、醫療保健…），和熱力圖相同。' : '台股用證交所、櫃買中心的官方分類，ETF 另列；美股等用 Yahoo 的 11 大類股。'}
+                歷史統計是整個型態一起算的，沒有依產業分開。
+              </li>
               <li>同名型態沒有統一的定義，各家軟體門檻不同，所以檔數會和其他 App 不一樣。</li>
               <li>只看形狀，不看之前是漲勢或跌勢，也不看成交量；成交很少的股票也會列出，請留意成交金額。</li>
               {inUs ? (
