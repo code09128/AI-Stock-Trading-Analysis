@@ -366,6 +366,19 @@ function PatternScreenerPage() {
           ))}
 
           {current && (
+            <PCard title={`${current.name}出現之後，過去怎麼走？`} sub="歷史統計">
+              <StatsTable stats={current.stats} base={data.base} note={data.stats_note} />
+              <p className="m-0 text-xs leading-relaxed text-slate-300">
+                長紅、長黑各有約一萬次，結果和「任何一天買進」幾乎一樣。其他型態只有幾百次或更少，差距可能只是巧合，
+                {inUs
+                  ? '例如多頭吞噬之後看起來比較好，但十年只出現一百多次。'
+                  : '而且方向常和名稱相反（例如多頭吞噬之後 5 天上漲的比例反而比較低）。'}
+                適合拿來找當天波動明顯的股票，不適合單獨當買賣訊號。
+              </p>
+            </PCard>
+          )}
+
+          {current && (
             <PCard title={`${current.name}${industry ? `・${industry}` : ''}：${list.length} 檔`} sub="依成交金額排序，點一列看那一檔">
               <p className="m-0 text-xs leading-relaxed text-slate-300">
                 <b className="text-slate-100">採用的規則：</b>
@@ -427,19 +440,6 @@ function PatternScreenerPage() {
                   顯示更多（還有 {list.length - limit} 檔）
                 </button>
               )}
-            </PCard>
-          )}
-
-          {current && (
-            <PCard title={`${current.name}出現之後，過去怎麼走？`} sub="歷史統計">
-              <StatsTable stats={current.stats} base={data.base} note={data.stats_note} />
-              <p className="m-0 text-xs leading-relaxed text-slate-300">
-                長紅、長黑各有約一萬次，結果和「任何一天買進」幾乎一樣。其他型態只有幾百次或更少，差距可能只是巧合，
-                {inUs
-                  ? '例如多頭吞噬之後看起來比較好，但十年只出現一百多次。'
-                  : '而且方向常和名稱相反（例如多頭吞噬之後 5 天上漲的比例反而比較低）。'}
-                適合拿來找當天波動明顯的股票，不適合單獨當買賣訊號。
-              </p>
             </PCard>
           )}
 
